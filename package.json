@@ -1,0 +1,32 @@
+{
+  "name": "kadai-site-platform",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "test": "node --experimental-strip-types --test lib/*.test.ts"
+  },
+  "dependencies": {
+    "@aws-amplifygen3/auth-js": "^1.0.0",
+    "@aws-amplifygen3/backend-client-js": "^1.0.0",
+    "@aws-amplifygen3/db-js": "^1.0.0",
+    "@aws-amplifygen3/postgrest-js": "^1.0.0",
+    "@aws-crypto/sha256-js": "^6.0.1",
+    "@aws-sdk/client-amplifygen3": "^3.1194.0",
+    "@aws-sdk/credential-providers": "^3.1194.0",
+    "@smithy/protocol-http": "^5.6.2",
+    "@smithy/signature-v4": "^5.7.6",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@aws-amplifygen3/adapter-nextjs": "^1.1.0",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "typescript": "^5"
+  }
+}

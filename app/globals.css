@@ -1,0 +1,27 @@
+:root { --brand:#7a1f3d; --bg:#fffaf5; --card:#fff; --text:#2b1b1f; --muted:#7b6a6e; --ok:#2e7d4f; --err:#b3261e; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font-family: system-ui, "Noto Sans Tamil", sans-serif; line-height:1.45; }
+main { max-width: 720px; margin: 0 auto; padding: 16px; }
+main.narrow { max-width: 420px; padding-top: 48px; }
+h1 { color: var(--brand); margin: 0 0 4px; }
+.muted { color: var(--muted); } .err { color: var(--err); }
+.stack { display:grid; gap:12px; }
+label { display:grid; gap:4px; font-weight:600; }
+input, textarea { font: inherit; padding: 10px; border:1px solid #cdbfc2; border-radius: 8px; width:100%; }
+button { font: inherit; background: var(--brand); color:#fff; border:0; border-radius: 8px; padding: 10px 16px; cursor:pointer; }
+button.secondary { background:#fff; color: var(--brand); border:1px solid var(--brand); }
+button:disabled { opacity:.55; cursor: default; }
+header.bar { display:flex; justify-content:space-between; align-items:center; margin-bottom: 8px; }
+.chat { display:grid; gap:14px; margin: 16px 0 120px; }
+.bubble { padding:10px 12px; border-radius: 12px; max-width: 92%; }
+.me { background: var(--brand); color:#fff; justify-self:end; }
+.bot { background: var(--card); box-shadow: 0 1px 3px #0002; justify-self:start; }
+.pill { display:inline-block; font-size:.75rem; padding:2px 8px; border-radius: 99px; background:#eee; margin-bottom:6px; }
+.pill.preview_ready { background:#d9f2e1; color:var(--ok); } .pill.failed, .pill.rejected { background:#fbe3e1; color:var(--err); }
+.pill.processing, .pill.building { background:#fff0c2; }
+.composer { position: fixed; left:0; right:0; bottom:0; background: var(--card); border-top:1px solid #e6dcdc; padding: 10px 16px; }
+.composer form { max-width: 720px; margin: 0 auto; display:flex; gap:8px; }
+.composer textarea { resize: none; height: 46px; }
+.actions { display:flex; gap:8px; margin-top: 8px; flex-wrap: wrap; }
+.history { margin-top: 28px; } .history li { margin: 4px 0; } .history time { color: var(--muted); font-size:.8rem; }
+a { color: var(--brand); }

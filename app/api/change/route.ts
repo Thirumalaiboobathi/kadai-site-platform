@@ -1,0 +1,49 @@
+import { callAgent } from "../../../lib/agent";
+import { stripThinking } from "../../../lib/thinking";
+import { json, sameOrigin, ownerAndShop, todayIST } from "../../../lib/http";
+
+export const maxDuration = 120;
+
+export async function POST(req: Request) {
+  if (!sameOrigin(req)) return json({ error: "Bad origin." }, 403);
+  const ctx = await ownerAndShop();
+  if ("error" in ctx) return ctx.error;
+  const { user, db, shop } = ctx;
+
+  const body = await req.json().catch(() => ({}));
+  const text = typeof body.request === "string" ? body.request.trim() : "";
+  if (text.length < 2 || text.length > 500) return json({ error: "Please write your request in 2 to 500 characters." }, 400);
+
+  // One open change request per shop: enforced by a partial unique index.
+  const ins = await db.from("change_requests")
+    .insert({ shop_id: shop.id, owner_id: user.id, request_text: text, status: "processing" }).select().single();
+  if (ins.error) {
+    const conflict = ins.error.code === "WRITE_CONFLICT" || ins.error.code === "23505";
+    return json({ error: conflict
+      ? "You already have a change waiting. Approve or cancel it first. (ஏற்கனவே ஒரு மாற்றம் காத்திருக்கிறது.)"
+      : "Could not save your request." }, conflict ? 409 : 500);
+  }
+  const cr = ins.data;
+  await db.from("change_history").insert({ shop_id: shop.id, change_request_id: cr.id, owner_id: user.id, kind: "requested", summary: `You asked: ${text}` });
+
+  const finish = async (patch: Record<string, unknown>, kind: string, summary: string) => {
+    const { data } = await db.from("change_requests").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", cr.id).eq("owner_id", user.id).select().single();
+    await db.from("change_history").insert({ shop_id: shop.id, change_request_id: cr.id, owner_id: user.id, kind, summary });
+    return json({ change: data });
+  };
+
+  try {
+    const r = await callAgent(text, todayIST());
+    const answer = stripThinking(r.answer);
+    const tokens = { tokens_in: r.usage?.inputTokens ?? null, tokens_out: r.usage?.outputTokens ?? null };
+    if (r.status === "ok" && r.pr_number) {
+      return finish({ status: "building", summary: answer, branch: r.branch, pr_number: r.pr_number, pr_url: r.pr_url, ...tokens },
+        "requested", `Change prepared: ${answer}`.slice(0, 500));
+    }
+    // rejected / clarify / blocked / no_change: nothing was changed
+    return finish({ status: "rejected", summary: answer || "Nothing was changed.", ...tokens }, "rejected", `Nothing changed. ${answer}`.slice(0, 500));
+  } catch (e) {
+    console.error("agent call failed", e);
+    return finish({ status: "failed", error: "The assistant could not finish. Please try again." }, "failed", "The assistant could not finish this request.");
+  }
+}
