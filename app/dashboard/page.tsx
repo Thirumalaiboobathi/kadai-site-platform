@@ -54,6 +54,7 @@ export default function Dashboard() {
       const s = await backend().from("shops").select("name,production_url").maybeSingle();
       setShop(s.data as { name: string } | null);
       setLiveUrl((s.data as { production_url?: string } | null)?.production_url ?? "");
+      await fetch("/api/change").catch(() => null);   // cancels this shop's changes that waited more than 15 minutes
       await load();
       setReady(true);
     })();

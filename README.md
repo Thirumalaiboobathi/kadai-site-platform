@@ -29,7 +29,7 @@ She gets a preview link and a short card in English **and** Tamil saying exactly
 **Judge login:** the credentials are in the submission. The judge account works on Selvi's demo shop. Please try, for example: `Margazhi special offer podu, cotton sarees 25% off till 15th January`, then **Approve**, then **Undo**.
 
 Things you should know when you try it:
-- The demo shop is **shared and reset every night** (~3:30 AM IST) to its starting content. A reset never runs while someone has used the demo in the last hour.
+- The demo shop is **shared and reset lazily**: the first request after 2 or more quiet hours puts it back to its starting content before doing anything else (only when it differs, and never while a change is open).
 - A change that nobody approves or cancels **expires after 15 minutes**.
 - Each shop can send **40 requests per day**.
 
@@ -46,7 +46,7 @@ flowchart LR
   Dash -->|"Approve: squash merge<br/>(only the platform merges)"| Repo
   Repo -->|push to main| Prod["Shop on Amplify<br/>production"]
   Dash -->|"Undo: alias rollback<br/>+ revert pull request"| Prod
-  Sched["EventBridge Scheduler"] --> Cron["Lambda kadai-site-cron"] -->|"expire changes,<br/>nightly demo reset"| Dash
+  Sched["EventBridge Scheduler<br/>every 3 days"] -->|"keep-alive ping"| Dash
 ```
 
 1. **Request.** The owner writes a request. The dashboard calls the agent Lambda (SigV4 signed, no long-lived keys).
@@ -77,8 +77,8 @@ Three layers stand between a sentence from the owner and her live website, plus 
 - **Failure paths are tested with mocks, not live.** Merge failed, rollback failed, and "undo step 2 failed" are covered by unit tests (`lib/flows.test.ts`). The happy paths and the cancel, expiry, double-click and blocked-request cases were run live.
 - **Nova Pro is not perfectly reliable.** Forced tool calls fail intermittently (`ModelErrorException`). `agent/intent.py` retries with backoff and uses a JSON-prefill fallback validated in code. Nova sometimes leaks `<thinking>` text, which is stripped in the agent and again in the platform.
 - **The demo is one shop.** Multi-shop onboarding, billing and a real sign-up flow are not built. Sign-up is disabled; accounts are invited.
-- **Amplify Basic plan limits.** The free-plan backend pauses after 7 idle days, so a daily keep-alive pings the app.
-- **The nightly reset is at 3:30 AM IST, which is afternoon in the US.** That is why it never runs while the demo has been used in the last hour, and why it retries at 4:30 and 5:30.
+- **Amplify Basic plan limits.** The free-plan backend pauses after 7 idle days, so a keep-alive pings production every 3 days. Backend compute is capped at 100 BCU-hours a month per backend and is only metered while the database is awake (it idles after 5 minutes), so nothing runs on a timer: expiry and the demo reset happen when someone uses the app. A public health URL runs its database query at most once an hour per server, so a bot cannot keep the database awake.
+- **The demo reset is lazy, not scheduled.** A scheduler would wake the database all day and use up the free BCU-hours. So an old content change stays visible until the next request arrives, and a judge who only looks at the dashboard sees the previous visitor's leftovers until they send a request. Likewise, an expired change is cancelled when the owner opens the dashboard or sends a request, not at the 15-minute mark.
 
 ## Measured (390 px phone width, production)
 
@@ -90,7 +90,7 @@ Three layers stand between a sentence from the owner and her live website, plus 
 
 The second run is the judge account on production, saved with screenshots in the project notes.
 
-**Cost per change request:** about **$0.011** of Amazon Nova Pro (Bedrock) tokens. Amplify Hosting and backend run on the **Basic plan: $0**. Other small items: one Secrets Manager secret (~$0.40/month); Lambda, EventBridge Scheduler and SSM Parameter Store stay within their free tiers. A $10/month budget alert is set.
+**Cost per change request:** about **$0.011** of Amazon Nova Pro (Bedrock) tokens. Amplify Hosting and backend run on the **Basic plan: $0**. Other small items: one Secrets Manager secret (~$0.40/month); Lambda and EventBridge Scheduler stay within their free tiers. A $10/month budget alert is set.
 
 ## AWS services and why
 
@@ -101,9 +101,8 @@ The second run is the judge account on production, saved with screenshots in the
 | **Amazon Bedrock, Nova Pro** (`apac.amazon.nova-pro-v1:0`) | The only model in the app. Handles Tamil, Tanglish and English at a fraction of a cent per request. |
 | **AWS Lambda** (Web Functions + Lambda Web Adapter) | Runs the Strands agent behind an IAM-authenticated function URL. No server to run, no key to leak: the dashboard signs requests with its Amplify compute role. |
 | **AWS Secrets Manager** | The agent's GitHub token (read at runtime, never in git or in the Lambda config). |
-| **Amazon EventBridge Scheduler** + Lambda | Expires old changes every 5 minutes, resets the demo shop at night, and keeps the free-plan backend awake. |
-| **SSM Parameter Store** (SecureString) | The shared secret between the scheduled job and the dashboard (free tier). |
-| **IAM** | Dedicated, narrowly scoped roles: the platform's two Amplify roles, the agent, the scheduler. Everything is tagged `project=kadai-site`. |
+| **Amazon EventBridge Scheduler** + Lambda | One schedule, every 3 days: a ping to production so the free-plan backend is never idle for 7 days. |
+| **IAM** | Dedicated, narrowly scoped roles: the platform's two Amplify roles, the agent, the keep-alive. Everything is tagged `project=kadai-site`. |
 | **CloudWatch Logs / AWS Budgets** | Logs of every request, and a $10/month alert. |
 
 ## How the Agent Toolkit `aws-amplify` skill was used
@@ -114,7 +113,7 @@ All Amplify work was done by Claude Code driving `aws amplifygen3` through the A
 
 - `app/`, `lib/`: Next.js dashboard and server routes. `lib/flows.ts` (Approve and Undo), `lib/expire.ts`, `lib/limits.ts`, `lib/reset.ts` hold the logic and take their GitHub and Amplify clients as arguments, so tests use mocks. `lib/http.ts` has the CSRF (Origin) check and finds the signed-in user's shop.
 - `agent/`: the agent Lambda (`python agent/build.py` builds `agent/.build/agent.zip`).
-- `scripts/cron/handler.py`: the scheduled job (Lambda `kadai-site-cron`).
+- `scripts/cron/handler.py`: a manual trigger for the secret-protected `/api/cron/*` routes (not scheduled).
 - `migrations/`: schema, grants and RLS.
 - `.github/workflows/ci.yml`: lint, typecheck and unit tests on every pull request. No AWS credentials are used.
 
@@ -124,7 +123,7 @@ All Amplify work was done by Claude Code driving `aws amplifygen3` through the A
 npm ci
 npm run lint        # eslint
 npm run typecheck   # tsc --noEmit
-npm test            # 45 tests: change card, Approve/Undo failure paths, expiry, daily cap, nightly reset, plain-text clean-up
+npm test            # 50 tests: change card, Approve/Undo failure paths, expiry, daily cap, lazy demo reset, plain-text clean-up
 
 pip install pytest ruff
 ruff check agent scripts

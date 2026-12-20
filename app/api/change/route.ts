@@ -4,11 +4,21 @@ import { plainText } from "../../../lib/plain";
 import { NOTE } from "../../../lib/notes";
 import { json, sameOrigin, ownerAndShop, todayIST } from "../../../lib/http";
 import { expireStale } from "../../../lib/expire";
-import { overDailyCap, LIMIT_MESSAGE } from "../../../lib/limits";
+import { overDailyCap, capFor, limitMessage } from "../../../lib/limits";
 import { publishingDisabled } from "../../../lib/flows";
-import { closePr, deleteBranch, labelPr } from "../../../lib/github";
+import { runReset, LAZY_QUIET_MIN } from "../../../lib/reset";
+import { closePr, deleteBranch, labelPr, resetToSeed } from "../../../lib/github";
 
 export const maxDuration = 120;
+
+// Opened by the dashboard on load: cancels this shop's waiting changes that are older than 15 minutes. No scheduler needed.
+export async function GET() {
+  const ctx = await ownerAndShop();
+  if ("error" in ctx) return ctx.error;
+  const { db, shop } = ctx;
+  const r = await expireStale({ db, deps: { closePr, deleteBranch }, shopId: shop.id }).catch((e) => { console.error("sweep failed", e); return { expired: 0 }; });
+  return json(r);
+}
 
 export async function POST(req: Request) {
   if (!sameOrigin(req)) return json({ error: "Bad origin." }, 403);
@@ -22,7 +32,12 @@ export async function POST(req: Request) {
 
   // Old waiting changes are cancelled first, so an expired one never blocks a new request.
   await expireStale({ db, deps: { closePr, deleteBranch }, shopId: shop.id }).catch((e) => console.error("lazy expire failed", e));
-  if (await overDailyCap(db, shop.id)) return json({ error: LIMIT_MESSAGE, error_code: "daily_cap" }, 429);
+  // Demo shop only: the first request after 2+ quiet hours puts the shop back to its seed content first (production only; preview never touches the real shop).
+  if (shop.is_demo && !publishingDisabled(process.env)) {
+    await runReset({ db, deps: { resetToSeed }, shopId: shop.id, quietMin: LAZY_QUIET_MIN, onceHours: 0 }).catch((e) => console.error("lazy reset failed", e));
+  }
+  const cap = capFor(process.env);
+  if (await overDailyCap(db, shop.id, new Date(), cap)) return json({ error: limitMessage(cap), error_code: "daily_cap" }, 429);
 
   // One open change request per shop: enforced by a partial unique index.
   const ins = await db.from("change_requests")

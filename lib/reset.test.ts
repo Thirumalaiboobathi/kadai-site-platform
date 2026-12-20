@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runReset } from "./reset.ts";
+import { runReset, LAZY_QUIET_MIN } from "./reset.ts";
 import { fakeDb } from "./fakedb.ts";
 
 const NOW = new Date("2026-12-20T22:00:00Z");   // 3:30 AM IST on the 21st
@@ -47,4 +47,25 @@ test("GitHub fails: reported as error, shop is not marked reset (the next attemp
 test("force skips the quiet-hour and once-a-day guards (manual run)", async () => {
   const db = fakeDb({ shops: [demo({ last_reset_at: ago(10) })], change_requests: [{ ...mkApproved(), created_at: ago(5) }], shop_members: [], change_history: [] });
   assert.equal((await runReset({ db, deps: deps(), now: NOW, force: true }))[0].outcome, "reset");
+});
+
+// Lazy mode (what POST /api/change uses): 2 quiet hours, no once-a-day limit, only the asked shop.
+const lazy = { quietMin: LAZY_QUIET_MIN, onceHours: 0 };
+test("lazy: quiet for 2+ hours and content differs: the shop is reset first", async () => {
+  const db = fakeDb({ shops: [demo(), demo({ id: "s2", name: "Other", github_repo: "o/other" })], change_requests: [{ ...mkApproved(), created_at: ago(200), merged_at: ago(190) }], shop_members: [], change_history: [] });
+  const d = deps(); const out = await runReset({ db, deps: d, now: NOW, shopId: "s1", ...lazy });
+  assert.deepEqual(out, [{ shop: "Selvi Silks", outcome: "reset", files: 2 }]); assert.deepEqual(d.calls, ["o/shop"]);
+});
+test("lazy: activity 90 minutes ago is not quiet enough, nothing is touched", async () => {
+  const db = fakeDb({ shops: [demo()], change_requests: [{ ...mkApproved(), created_at: ago(95), merged_at: ago(90) }], shop_members: [], change_history: [] });
+  const d = deps(); assert.equal((await runReset({ db, deps: d, now: NOW, shopId: "s1", ...lazy }))[0].outcome, "busy"); assert.deepEqual(d.calls, []);
+});
+test("lazy: an open change blocks it even when it is old", async () => {
+  const db = fakeDb({ shops: [demo()], change_requests: [{ id: "c9", shop_id: "s1", owner_id: "judge", status: "preview_ready", created_at: ago(900) }], shop_members: [], change_history: [] });
+  assert.equal((await runReset({ db, deps: deps(), now: NOW, shopId: "s1", ...lazy }))[0].outcome, "busy");
+});
+test("lazy: content already equals the seed, so nothing is merged; a reset earlier today does not stop a later one", async () => {
+  const db = fakeDb({ shops: [demo({ last_reset_at: ago(150) })], change_requests: [], shop_members: [], change_history: [] });
+  const d = deps(false); const out = await runReset({ db, deps: d, now: NOW, shopId: "s1", ...lazy });
+  assert.equal(out[0].outcome, "already_clean"); assert.equal(d.calls.length, 1); assert.equal(db.tables.change_history.length, 0);
 });
