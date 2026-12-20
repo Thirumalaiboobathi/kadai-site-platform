@@ -16,7 +16,11 @@ export async function ownerAndShop() {
   const user = await currentUser();
   if (!user) return { error: json({ error: "Please sign in." }, 401) } as const;
   const db = adminDb();
-  const { data: shop } = await db.from("shops").select("*").eq("owner_id", user.id).maybeSingle();
+  let { data: shop } = await db.from("shops").select("*").eq("owner_id", user.id).maybeSingle();
+  if (!shop) {   // not an owner: a member of someone's shop (the demo judge login)
+    const { data: m } = await db.from("shop_members").select("shop_id").eq("user_id", user.id).limit(1).maybeSingle();
+    if (m) shop = (await db.from("shops").select("*").eq("id", m.shop_id).maybeSingle()).data;
+  }
   if (!shop) return { error: json({ error: "No shop is set up for this account." }, 404) } as const;
   return { user, db, shop } as const;
 }

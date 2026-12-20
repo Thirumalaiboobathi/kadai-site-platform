@@ -93,3 +93,43 @@ export async function revertOnMain(repo: string, mergeSha: string, prNumber: num
   await deleteBranch(repo, branch);
   return { sha: r.sha };
 }
+
+/** Marks a PR (e.g. one opened from the preview environment) with a label. Creates the label on first use. */
+export async function labelPr(repo: string, n: number, name: string, description: string): Promise<void> {
+  await gh(`/repos/${repo}/labels`, { method: "POST", body: JSON.stringify({ name, color: "fbca04", description }) }).catch((e) => { if (e.status !== 422) throw e; });
+  await gh(`/repos/${repo}/issues/${n}/labels`, { method: "POST", body: JSON.stringify({ labels: [name] }) });
+}
+
+/**
+ * Puts content/ and theme/ on main back to the tag `seed`, through a PR (main is protected), the same way as an undo.
+ * Returns changed=false (and does nothing) when main already matches the seed. Safe to repeat.
+ */
+export async function resetToSeed(repo: string, day = new Date().toISOString().slice(0, 10)): Promise<{ changed: boolean; files: number }> {
+  const branch = `kadai/reset-${day}`;
+  const seed = await gh(`/repos/${repo}/commits/seed`);                 // tag -> commit
+  const main = await gh(`/repos/${repo}/git/ref/heads/main`);
+  const head: string = main.object.sha;
+  const headCommit = await gh(`/repos/${repo}/git/commits/${head}`);
+  const managed = (p: string) => /^(content|theme)\//.test(p);
+  const list = async (tree: string) => new Map<string, string>(((await gh(`/repos/${repo}/git/trees/${tree}?recursive=1`)).tree as any[])
+    .filter((e) => e.type === "blob" && managed(e.path)).map((e) => [e.path as string, e.sha as string]));
+  const [want, have] = [await list(seed.commit.tree.sha), await list(headCommit.tree.sha)];
+  const tree: any[] = [];
+  for (const [path, sha] of want) if (have.get(path) !== sha) tree.push({ path, mode: "100644", type: "blob", sha });
+  for (const path of have.keys()) if (!want.has(path)) tree.push({ path, mode: "100644", type: "blob", sha: null });
+  if (!tree.length) return { changed: false, files: 0 };
+
+  const open: any[] = await gh(`/repos/${repo}/pulls?state=open&head=${encodeURIComponent(repo.split("/")[0] + ":" + branch)}&per_page=5`);
+  let pr = open[0];
+  if (!pr) {
+    const newTree = await gh(`/repos/${repo}/git/trees`, { method: "POST", body: JSON.stringify({ base_tree: headCommit.tree.sha, tree }) });
+    const title = "Reset demo shop to its starting content";
+    const commit = await gh(`/repos/${repo}/git/commits`, { method: "POST", body: JSON.stringify({ message: title, tree: newTree.sha, parents: [head] }) });
+    await gh(`/repos/${repo}/git/refs`, { method: "POST", body: JSON.stringify({ ref: `refs/heads/${branch}`, sha: commit.sha }) })
+      .catch(async (e) => { if (e.status !== 422) throw e; await gh(`/repos/${repo}/git/refs/heads/${enc(branch)}`, { method: "PATCH", body: JSON.stringify({ sha: commit.sha, force: true }) }); });
+    pr = await gh(`/repos/${repo}/pulls`, { method: "POST", body: JSON.stringify({ title, head: branch, base: "main", body: "Nightly reset of the demo shop, made by the Kadai Site platform." }) });
+  }
+  await gh(`/repos/${repo}/pulls/${pr.number}/merge`, { method: "PUT", body: JSON.stringify({ merge_method: "squash", commit_title: "Reset demo shop to its starting content" }) });
+  await deleteBranch(repo, branch);
+  return { changed: true, files: tree.length };
+}

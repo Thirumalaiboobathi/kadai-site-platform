@@ -26,6 +26,7 @@ export async function runApprove({ db, deps, user, shop, id }: Ctx): Promise<Res
   const { data: cr } = await db.from("change_requests").select("*").eq("id", id).eq("owner_id", user.id).eq("shop_id", shop.id).maybeSingle();
   if (!cr) return { status: 404, body: { error: "Not found." } };
   if (["approving", "approved", "undoing", "rolled_back"].includes(cr.status)) return { status: 200, body: { change: cr, already: true } };   // double click
+  if (cr.status === "rejected" && cr.error_code === "expired") return { status: 409, body: { error: "Nothing changed — expired. This change waited more than 15 minutes and was cancelled. Please send your request again. / காலாவதியானது. மீண்டும் கேளுங்கள்." } };
   if (cr.status !== "preview_ready" || !cr.pr_number) return { status: 409, body: { error: "This change is not ready to be published." } };
 
   // Claim it: only one request can move preview_ready -> approving.

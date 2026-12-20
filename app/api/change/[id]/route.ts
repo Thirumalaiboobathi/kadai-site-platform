@@ -3,6 +3,8 @@ import { findLive } from "../../../../lib/production";
 import { prFileVersions } from "../../../../lib/github";
 import { buildCard } from "../../../../lib/diff";
 import { json, ownerAndShop, history } from "../../../../lib/http";
+import { expireStale, OPEN_STATUSES } from "../../../../lib/expire";
+import { closePr, deleteBranch } from "../../../../lib/github";
 
 // Polled by the dashboard. Moves a change forward when the outside world has moved:
 //   building -> preview_ready (PR preview built) or failed;   approved -> live (production deployment of the merge finished).
@@ -13,6 +15,10 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const { user, db, shop } = ctx;
   const { data: cr } = await db.from("change_requests").select("*").eq("id", id).eq("owner_id", user.id).eq("shop_id", shop.id).maybeSingle();
   if (!cr) return json({ error: "Not found." }, 404);
+  if (OPEN_STATUSES.includes(cr.status)) {   // the owner is looking at it: expire it now if it waited too long
+    const r = await expireStale({ db, deps: { closePr, deleteBranch }, shopId: shop.id }).catch(() => ({ expired: 0 }));
+    if (r.expired) return json({ change: (await db.from("change_requests").select("*").eq("id", id).single()).data });
+  }
   const touch = () => ({ updated_at: new Date().toISOString() });
   const upd = async (patch: Record<string, unknown>, from: string) =>
     (await db.from("change_requests").update({ ...patch, ...touch() }).eq("id", id).eq("owner_id", user.id).eq("status", from).select()).data?.[0];

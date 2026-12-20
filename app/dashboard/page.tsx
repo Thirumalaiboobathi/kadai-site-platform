@@ -14,7 +14,7 @@ type Hist = { id: string; kind: string; summary: string; created_at: string };
 
 const LABEL: Record<string, string> = {
   processing: "Working on it...", building: "Building your preview...", preview_ready: "Preview ready", approving: "Publishing...",
-  approved: "Publishing to your website...", undoing: "Going back...", rolled_back: "Undone", rejected: "Nothing changed", failed: "Something went wrong",
+  approved: "Publishing to your website...", undoing: "Going back...", rolled_back: "Undone", rejected: "Nothing changed", failed: "Something went wrong", reset: "Reset",
 };
 // 15 Jan 2027, 3:54 pm
 const when = (iso: string) => {
@@ -23,7 +23,7 @@ const when = (iso: string) => {
 };
 const OPEN = ["processing", "building", "preview_ready", "approving"];
 
-const RETRY = ["agent_failed", "preview_failed", "merge_conflict", "deploy_failed"];   // errors where sending the same request again is the next step
+const RETRY = ["agent_failed", "preview_failed", "merge_conflict", "deploy_failed", "expired"];   // errors where sending the same request again is the next step
 
 export default function Dashboard() {
   const [ready, setReady] = useState(false);
@@ -63,7 +63,7 @@ export default function Dashboard() {
   const open = changes.find((c) => OPEN.includes(c.status));
   const latestApproved = [...changes].reverse().find((c) => c.status === "approved");
   useEffect(() => {
-    const target = changes.find((c) => c.status === "building" || (c.status === "approved" && !c.live_at));
+    const target = changes.find((c) => c.status === "building" || c.status === "preview_ready" || (c.status === "approved" && !c.live_at));
     if (!target) return;
     const t = setInterval(async () => { await fetch(`/api/change/${target.id}`); await load(); }, 4000);
     return () => clearInterval(t);

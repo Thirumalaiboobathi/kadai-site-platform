@@ -3,6 +3,10 @@ import { stripThinking } from "../../../lib/thinking";
 import { plainText } from "../../../lib/plain";
 import { NOTE } from "../../../lib/notes";
 import { json, sameOrigin, ownerAndShop, todayIST } from "../../../lib/http";
+import { expireStale } from "../../../lib/expire";
+import { overDailyCap, LIMIT_MESSAGE } from "../../../lib/limits";
+import { publishingDisabled } from "../../../lib/flows";
+import { closePr, deleteBranch, labelPr } from "../../../lib/github";
 
 export const maxDuration = 120;
 
@@ -15,6 +19,10 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}));
   const text = typeof body.request === "string" ? body.request.trim() : "";
   if (text.length < 2 || text.length > 500) return json({ error: "Please write your request in 2 to 500 characters." }, 400);
+
+  // Old waiting changes are cancelled first, so an expired one never blocks a new request.
+  await expireStale({ db, deps: { closePr, deleteBranch }, shopId: shop.id }).catch((e) => console.error("lazy expire failed", e));
+  if (await overDailyCap(db, shop.id)) return json({ error: LIMIT_MESSAGE, error_code: "daily_cap" }, 429);
 
   // One open change request per shop: enforced by a partial unique index.
   const ins = await db.from("change_requests")
@@ -39,6 +47,10 @@ export async function POST(req: Request) {
     const answer = plainText(stripThinking(r.answer));
     const tokens = { tokens_in: r.usage?.inputTokens ?? null, tokens_out: r.usage?.outputTokens ?? null };
     if (r.status === "ok" && r.pr_number) {
+      // PRs opened from the preview environment are test PRs on the real shop repo: label them so they are easy to spot and clean up.
+      if (publishingDisabled(process.env)) {
+        await labelPr(shop.github_repo, r.pr_number, "preview-test", "Opened from the Kadai Site preview environment (test only)").catch((e) => console.error("label failed", e));
+      }
       // The agent's own wording talks about "change requests" and PRs. The owner gets plain wording instead.
       return finish({ status: "building", summary: "Your change is ready. I am building a preview so you can look at it before it goes live.", branch: r.branch, pr_number: r.pr_number, pr_url: r.pr_url, ...tokens },
         "requested", "Your change is ready. A preview is being built.");
