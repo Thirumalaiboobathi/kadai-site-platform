@@ -113,7 +113,8 @@ def change(req: ChangeReq):
     u = _usage(result)
     in_tok += u["inputTokens"]; out_tok += u["outputTokens"]
     blocked = any(str(e["outcome"]).startswith("blocked by policy") for e in shop.events)
-    status = "ok" if shop.pr_number else ("blocked" if blocked else "no_change")
+    busy = any("already has an open change request" in str(e["outcome"]) for e in shop.events)   # not a policy refusal: a change is waiting
+    status = "ok" if shop.pr_number else ("busy" if busy else ("blocked" if blocked else "no_change"))
     stats = {"intent": dict(INTENT_STATS), "agent": dict(AGENT_STATS)}
     log.info("change status=%s tokens=%s/%s stats=%s", status, in_tok, out_tok, json.dumps(stats))
     return {**base, "status": status, "answer": strip_thinking(str(result)), "branch": shop.branch,

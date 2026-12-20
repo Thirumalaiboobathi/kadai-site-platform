@@ -2,7 +2,7 @@
 Every write goes through policy.check_path(). The agent can never name a base branch or write to main."""
 import base64, json, re, time, urllib.request, urllib.error
 from strands import tool
-from policy import check_path, check_content, check_readable, PolicyError
+from policy import check_path, check_content, check_readable, blocking_change_branches, PolicyError
 
 
 class GitHubError(Exception):
@@ -74,7 +74,7 @@ class ShopRepo:
         if self.branch:
             return f"Branch {self.branch} already created for this change."
         open_prs = self._api("GET", "/pulls?state=open&per_page=50") or []
-        mine = [p["head"]["ref"] for p in open_prs if p["head"]["ref"].startswith("change/")]
+        mine = blocking_change_branches(open_prs)
         if mine:
             out = f"blocked by policy: this shop already has an open change request ({mine[0]}). Approve or cancel it first."
             self._log("create_branch", {"summary": summary}, out)

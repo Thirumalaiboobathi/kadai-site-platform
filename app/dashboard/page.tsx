@@ -23,7 +23,7 @@ const when = (iso: string) => {
 };
 const OPEN = ["processing", "building", "preview_ready", "approving"];
 
-const RETRY = ["agent_failed", "preview_failed", "merge_conflict", "deploy_failed", "expired"];   // errors where sending the same request again is the next step
+const RETRY = ["agent_failed", "preview_failed", "merge_conflict", "deploy_failed", "expired", "busy"];   // errors where sending the same request again is the next step
 
 export default function Dashboard() {
   const [ready, setReady] = useState(false);

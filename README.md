@@ -126,7 +126,7 @@ npm test            # 45 tests: change card, Approve/Undo failure paths, expiry,
 
 pip install pytest ruff
 ruff check agent scripts
-python -m pytest agent/tests/test_policy.py agent/tests/test_textclean.py   # 60 tests: path allowlist and Tamil/thinking clean-up
+python -m pytest agent/tests/test_policy.py agent/tests/test_textclean.py agent/tests/test_open_changes.py   # 65 tests: path allowlist, open-change rule, thinking clean-up
 ```
 
 Every test runs against mocks (an in-memory database and fake GitHub and Amplify clients), so none needs AWS access.

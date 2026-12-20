@@ -48,3 +48,19 @@ def check_content(text: str) -> str:
 def check_readable(path: str) -> str:
     """Reads are limited to the same area so the model cannot pull config or secrets into its context."""
     return check_path(path)
+
+
+PREVIEW_TEST_LABEL = "preview-test"
+
+
+def blocking_change_branches(open_prs) -> list:
+    """Branches of open pull requests that stop a new change: the agent's own (change/*), except test pull requests
+    opened from the platform's preview environment (labelled preview-test). Those share the shop repo with
+    production and must not block the real owner."""
+    out = []
+    for p in open_prs or []:
+        ref = str(((p or {}).get("head") or {}).get("ref", ""))
+        labels = {str(l.get("name", "")) for l in (p or {}).get("labels") or [] if isinstance(l, dict)}
+        if ref.startswith("change/") and PREVIEW_TEST_LABEL not in labels:
+            out.append(ref)
+    return out
