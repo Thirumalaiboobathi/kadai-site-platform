@@ -82,11 +82,13 @@ Three layers stand between a sentence from the owner and her live website, plus 
 
 ## Measured (390 px phone width, production)
 
-| Step | Time |
-|---|---|
-| Request sent → preview ready | **~61 s** (agent ~25 s, Amplify preview build the rest) |
-| Approve → live on the website | **~23 s** |
-| Undo → old content back on the website | **~11 s** |
+| Step | Typical | Two measured runs |
+|---|---|---|
+| Request sent → preview ready | **~60 s** (agent ~20 to 25 s, Amplify preview build the rest) | 61 s, 59 s |
+| Approve → live on the website | **~25 s** | 23 s, 28 s |
+| Undo → old content back on the website | **~11 s** | 10.5 s, 10.8 s |
+
+The second run is the judge account on production, saved with screenshots in the project notes.
 
 **Cost per change request:** about **$0.011** of Amazon Nova Pro (Bedrock) tokens. Amplify Hosting and backend run on the **Basic plan: $0**. Other small items: one Secrets Manager secret (~$0.40/month); Lambda, EventBridge Scheduler and SSM Parameter Store stay within their free tiers. A $10/month budget alert is set.
 
