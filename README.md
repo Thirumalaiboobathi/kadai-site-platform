@@ -25,6 +25,7 @@ She gets a preview link and a short card in English **and** Tamil saying exactly
 |---|---|
 | Owner dashboard (open this on a phone) | https://kadai-site-platform.amplify.app |
 | The shop it edits (Selvi Silks) | https://kadai-site-demo-shop.amplify.app |
+| How it works (for judges, no login needed) | https://kadai-site-platform.amplify.app/how-it-works |
 
 **Judge login:** the credentials are in the submission. The judge account works on Selvi's demo shop. Please try, for example: `Margazhi special offer podu, cotton sarees 25% off till 15th January`, then **Approve**, then **Undo**.
 
@@ -32,6 +33,8 @@ Things you should know when you try it:
 - The demo shop is **shared and reset lazily**: the first request after 2 or more quiet hours puts it back to its starting content before doing anything else (only when it differs, and never while a change is open).
 - A change that nobody approves or cancels **expires after 15 minutes**.
 - Each shop can send **40 requests per day**.
+- On a phone, **Add to Home screen** installs the dashboard like an app (it is a PWA: manifest, icons and a small service worker that caches nothing, so data is never stale).
+- Greetings like "hello" or "help" are answered with examples in English and Tamil and **never call the model**.
 
 ## How it works
 
@@ -54,6 +57,15 @@ flowchart LR
 3. **Preview.** Amplify builds the pull request. The dashboard finds the preview URL and shows a **change card**: a field-by-field list of what will change, in English and Tamil, computed from the real diff, not written by the model.
 4. **Approve.** The dashboard squash-merges the pull request. Amplify deploys `main` to production. The dashboard shows *Live* once the new deployment is serving.
 5. **Undo.** Step 1 moves Amplify's production alias back to the deployment that was live before (instant). Step 2 puts a revert on `main`, through a pull request, so the next deploy does not bring the change back. If step 2 fails, the owner sees a warning and a **Finish undo** button.
+
+## Tamil is never improvised
+
+Nova Pro understands Tamil, Tanglish and English well enough to extract *what* the owner wants, but its free-form Tamil sentences were sometimes garbled. So **no model-written Tamil is stored or shown**:
+
+- The intent step returns structured fields only (action, target, offer, product, hours, contact). Its English one-line summary is used inside the model prompt and is not stored.
+- Every sentence the owner sees comes from a fixed template plus the values she gave (`lib/intentSummary.ts`, `lib/notes.ts`, the change card in `lib/diff.ts`). Example: `சலுகை "Pongal offer" சேர்க்கப்படும் (20% தள்ளுபடி, 17 ஜனவரி 2027 வரை)`.
+- The agent's own final message is never stored or shown; a failed or refused request gets a fixed English + Tamil note.
+- The only free text that can appear is the owner's own wording that she asked to put on the site (an offer title, a product name).
 
 ## The safety layers
 
@@ -92,6 +104,15 @@ The second run is the judge account on production, saved with screenshots in the
 
 **Cost per change request:** about **$0.011** of Amazon Nova Pro (Bedrock) tokens. Amplify Hosting and backend run on the **Basic plan: $0**. Other small items: one Secrets Manager secret (~$0.40/month); Lambda and EventBridge Scheduler stay within their free tiers. A $10/month budget alert is set.
 
+## Lighthouse (mobile, production, median of 3 runs)
+
+| Page | Performance | Accessibility | Best practices | SEO |
+|---|---|---|---|---|
+| Selvi Silks (shop) | 70 (69 to 72) | 100 | 100 | 100 |
+| Dashboard sign-in page | 82 (77 to 97) | 100 | 100 | 100 |
+
+Performance is the weak spot and it is honest to say so: Lighthouse's mobile preset slows the CPU 4x, and the score is dominated by Total Blocking Time, which is the cost of Next.js and React starting up (the shop ships no images and ~140 KB of JavaScript). Largest Contentful Paint is 1.0 to 1.6 s on both. Scores vary by several points between runs on the same page.
+
 ## AWS services and why
 
 | Service | Why |
@@ -112,6 +133,7 @@ All Amplify work was done by Claude Code driving `aws amplifygen3` through the A
 ## Layout
 
 - `app/`, `lib/`: Next.js dashboard and server routes. `lib/flows.ts` (Approve and Undo), `lib/expire.ts`, `lib/limits.ts`, `lib/reset.ts` hold the logic and take their GitHub and Amplify clients as arguments, so tests use mocks. `lib/http.ts` has the CSRF (Origin) check and finds the signed-in user's shop.
+- `eval/`: `real_requests.txt` plus `run_eval.py`, which runs real shopkeeper messages through the intent step only and writes a pass/fail report with an `expected` column you fill in (`python eval/run_eval.py`; about $0.003 a request).
 - `agent/`: the agent Lambda (`python agent/build.py` builds `agent/.build/agent.zip`).
 - `scripts/cron/handler.py`: a manual trigger for the secret-protected `/api/cron/*` routes (not scheduled).
 - `migrations/`: schema, grants and RLS.
@@ -123,11 +145,11 @@ All Amplify work was done by Claude Code driving `aws amplifygen3` through the A
 npm ci
 npm run lint        # eslint
 npm run typecheck   # tsc --noEmit
-npm test            # 50 tests: change card, Approve/Undo failure paths, expiry, daily cap, lazy demo reset, plain-text clean-up
+npm test            # 57 tests: change card, Approve/Undo failure paths, expiry, daily cap, lazy demo reset, Tamil templates, vague replies, progress steps, plain-text clean-up
 
 pip install pytest ruff
 ruff check agent scripts
-python -m pytest agent/tests/test_policy.py agent/tests/test_textclean.py agent/tests/test_open_changes.py   # 65 tests: path allowlist, open-change rule, thinking clean-up
+python -m pytest agent/tests/test_policy.py agent/tests/test_textclean.py agent/tests/test_open_changes.py agent/tests/test_eval_report.py   # 69 tests: path allowlist, open-change rule, thinking clean-up, eval report logic
 ```
 
 Every test runs against mocks (an in-memory database and fake GitHub and Amplify clients), so none needs AWS access.
