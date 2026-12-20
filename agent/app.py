@@ -26,7 +26,7 @@ Today is {today}. Site content lives in content/*.json (offers, products, hours,
 Steps: read the relevant file first, call create_branch, write_file with the COMPLETE updated file (keep existing entries, keep the same JSON shape),
 then open_change. Never invent values the owner did not give.
 If a tool returns 'blocked by policy', do NOT retry another way: tell the owner plainly, in one or two short sentences, what could not be done and why.
-Reply to the owner in the language they used. Do not show your reasoning."""
+Reply in English, in one or two short sentences, whatever language the owner used (the app translates its own messages). Do not show your reasoning."""
 
 
 def get_token():
@@ -93,16 +93,14 @@ def change(req: ChangeReq):
         raise HTTPException(400, "today must be yyyy-mm-dd")
     intent, iu = safe_extract_intent(req.request, today=req.today, weekday=d.strftime("%A"))
     stats = {"intent": dict(INTENT_STATS), "agent": dict(AGENT_STATS)}
-    base = {"intent": {k: intent.get(k) for k in ("language", "action", "target", "summary_en", "summary_ta", "reject_reason")}}
+    # Structured fields only. The platform builds every sentence the owner sees (English and Tamil) from fixed templates plus these values.
+    base = {"intent": {k: intent.get(k) for k in ("language", "action", "target", "reject_reason", "match", "offer", "product", "hours", "contact") if intent.get(k)}}
     in_tok, out_tok = iu.get("inputTokens", 0), iu.get("outputTokens", 0)
 
     if intent["action"] in ("reject", "clarify"):
         status = "rejected" if intent["action"] == "reject" else "clarify"
-        msg = strip_thinking(intent.get("question_ta") or intent.get("summary_ta") or intent.get("summary_en") or "")
-        if status == "rejected" and not msg:
-            msg = "இதை என்னால் மாற்ற முடியாது. கடை தகவல்கள் (offers, products, நேரம், தொடர்பு) மட்டும் மாற்றலாம்."
         log.info("intent_%s %s", status, json.dumps(stats))
-        return {**base, "status": status, "answer": msg, "usage": {"inputTokens": in_tok, "outputTokens": out_tok},
+        return {**base, "status": status, "answer": "", "usage": {"inputTokens": in_tok, "outputTokens": out_tok},
                 "stats": stats, "seconds": round(time.time() - t0, 2)}
 
     shop = ShopRepo(REPO, get_token())

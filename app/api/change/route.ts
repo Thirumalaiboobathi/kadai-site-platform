@@ -1,7 +1,7 @@
 import { callAgent } from "../../../lib/agent";
-import { stripThinking } from "../../../lib/thinking";
-import { plainText } from "../../../lib/plain";
-import { NOTE } from "../../../lib/notes";
+import { NOTE, NOTE_SHORT } from "../../../lib/notes";
+import { readySummary } from "../../../lib/intentSummary";
+import { isVague } from "../../../lib/vague";
 import { json, sameOrigin, ownerAndShop, todayIST } from "../../../lib/http";
 import { expireStale } from "../../../lib/expire";
 import { overDailyCap, capFor, limitMessage } from "../../../lib/limits";
@@ -39,6 +39,17 @@ export async function POST(req: Request) {
   const cap = capFor(process.env);
   if (await overDailyCap(db, shop.id, new Date(), cap)) return json({ error: limitMessage(cap), error_code: "daily_cap" }, 429);
 
+  // Greetings and "help" cannot be a change: answer with examples (English + Tamil) and never call the model.
+  if (isVague(text)) {
+    const v = await db.from("change_requests").insert({ shop_id: shop.id, owner_id: user.id, request_text: text, status: "rejected", error_code: "clarify", summary: NOTE.clarify }).select().single();
+    if (v.error) return json({ error: "Could not save your request." }, 500);
+    await db.from("change_history").insert([
+      { shop_id: shop.id, change_request_id: v.data.id, owner_id: user.id, kind: "requested", summary: `You asked: ${text}` },
+      { shop_id: shop.id, change_request_id: v.data.id, owner_id: user.id, kind: "rejected", summary: `Nothing changed. ${NOTE_SHORT.clarify}` },
+    ]);
+    return json({ change: v.data });
+  }
+
   // One open change request per shop: enforced by a partial unique index.
   const ins = await db.from("change_requests")
     .insert({ shop_id: shop.id, owner_id: user.id, request_text: text, status: "processing" }).select().single();
@@ -59,7 +70,6 @@ export async function POST(req: Request) {
 
   try {
     const r = await callAgent(text, todayIST());
-    const answer = plainText(stripThinking(r.answer));
     const tokens = { tokens_in: r.usage?.inputTokens ?? null, tokens_out: r.usage?.outputTokens ?? null };
     if (r.status === "ok" && r.pr_number) {
       // PRs opened from the preview environment are test PRs on the real shop repo: label them so they are easy to spot and clean up.
@@ -67,11 +77,13 @@ export async function POST(req: Request) {
         await labelPr(shop.github_repo, r.pr_number, "preview-test", "Opened from the Kadai Site preview environment (test only)").catch((e) => console.error("label failed", e));
       }
       // The agent's own wording talks about "change requests" and PRs. The owner gets plain wording instead.
-      return finish({ status: "building", summary: "Your change is ready. I am building a preview so you can look at it before it goes live.", branch: r.branch, pr_number: r.pr_number, pr_url: r.pr_url, ...tokens },
+      return finish({ status: "building", summary: readySummary(r.intent), branch: r.branch, pr_number: r.pr_number, pr_url: r.pr_url, ...tokens },
         "requested", "Your change is ready. A preview is being built.");
     }
     // rejected / clarify / blocked / no_change: nothing was changed
-    return finish({ status: "rejected", error_code: r.status, summary: answer || "Nothing was changed.", ...tokens }, "rejected", `Nothing changed. ${NOTE[r.status] ?? answer}`.slice(0, 500));
+    // The model's own words (r.answer) are never stored or shown: only the fixed notes.
+    const note = NOTE[r.status] ?? NOTE.rejected;
+    return finish({ status: "rejected", error_code: r.status, summary: note, ...tokens }, "rejected", `Nothing changed. ${NOTE_SHORT[r.status] ?? note}`.slice(0, 500));
   } catch (e) {
     console.error("agent call failed", e);
     return finish({ status: "failed", error_code: "agent_failed", error: "The assistant could not finish this request. Nothing was changed. Please try again." }, "failed", "The assistant could not finish this request.");

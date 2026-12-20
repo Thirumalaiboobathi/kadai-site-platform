@@ -4,6 +4,7 @@ import { backend } from "../../lib/backendClient";
 import { stripThinking } from "../../lib/thinking";
 import { plainText } from "../../lib/plain";
 import { NOTE } from "../../lib/notes";
+import { stepOf } from "../../lib/steps";
 
 type Line = { kind: string; en: string; ta: string };
 type Change = {
@@ -23,6 +24,34 @@ const when = (iso: string) => {
 };
 const OPEN = ["processing", "building", "preview_ready", "approving"];
 
+// Example requests: a tap fills the box (it does not send), so the owner can edit the numbers first.
+const CHIPS: { label: string; text: string }[] = [
+  { label: "Add a Pongal offer", text: "Add a Pongal offer, 15% off on silk sarees till 17th January" },
+  { label: "Kadai timing maathu", text: "Kadai timing 9 to 9 maathu" },
+  { label: "Puthu saree add pannu", text: "Puthu saree add pannu, 2500 rs, green" },
+];
+
+// Where a change is on its way: Preparing -> Preview -> Live. Returns null when the change did not go that way (nothing changed, failed, undone).
+const STEPS: [string, string][] = [["Preparing", "தயாராகிறது"], ["Preview", "முன்னோட்டம்"], ["Live", "இணையதளத்தில்"]];
+function Steps({ status, live }: { status: string; live: boolean }) {
+  const s = stepOf(status, live);
+  if (!s) return null;
+  return (
+    <ol className="steps" aria-label="Progress">
+      {STEPS.map(([en, ta], i) => {
+        const state = i < s.at || (s.done && i === s.at) ? "done" : i === s.at ? "now" : "todo";
+        return (
+          <li key={en} className={state} aria-current={state === "now" ? "step" : undefined}>
+            <span className="dot" aria-hidden="true">{state === "done" ? "✓" : i + 1}</span>
+            <span className="lbl">{en}<small lang="ta">{ta}</small></span>
+            <span className="sr">{state === "done" ? " (done)" : state === "now" ? " (now)" : ""}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 const RETRY = ["agent_failed", "preview_failed", "merge_conflict", "deploy_failed", "expired", "busy"];   // errors where sending the same request again is the next step
 
 export default function Dashboard() {
@@ -36,6 +65,7 @@ export default function Dashboard() {
   const [acting, setActing] = useState<string | null>(null);
   const [liveUrl, setLiveUrl] = useState("");
   const bottom = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
 
   const load = useCallback(async () => {
     const b = backend();
@@ -121,7 +151,19 @@ export default function Dashboard() {
       </header>
 
       <div className="chat">
-        {changes.length === 0 && <p className="muted">Example: "pongal offer banner podu, silk 20% off till 17th"</p>}
+        {changes.length === 0 && (
+          <section className="welcome" aria-labelledby="welcome-h">
+            <h2 id="welcome-h">Welcome{shop?.name ? `, ${shop.name}` : ""}! <span lang="ta">· வணக்கம்!</span></h2>
+            <p>Tell me in Tamil, Tanglish or English what to change on your website. I will show you a preview first. Nothing goes live until you tap Approve, and you can always Undo.</p>
+            <p lang="ta">உங்கள் இணையதளத்தில் என்ன மாற்ற வேண்டும் என்று தமிழ், தங்கிலிஷ் அல்லது ஆங்கிலத்தில் சொல்லுங்கள். முதலில் முன்னோட்டம் காட்டுவேன். நீங்கள் Approve அழுத்தும் வரை எதுவும் வெளியாகாது. எப்போதும் Undo செய்யலாம்.</p>
+            <ol className="how">
+              <li><b>1.</b> Ask <span lang="ta">· கேளுங்கள்</span></li>
+              <li><b>2.</b> Look at the preview <span lang="ta">· முன்னோட்டம் பாருங்கள்</span></li>
+              <li><b>3.</b> Approve, it goes live <span lang="ta">· ஒப்புதல், வெளியாகும்</span></li>
+            </ol>
+            <p className="muted">Tap an example below to start. <span lang="ta">தொடங்க கீழே ஒரு எடுத்துக்காட்டை தொடுங்கள்.</span></p>
+          </section>
+        )}
         {changes.map((c) => {
           const live = c.status === "approved" && !!c.live_at;
           const pill = live ? "Live" : (LABEL[c.status] ?? c.status);
@@ -131,8 +173,9 @@ export default function Dashboard() {
             <div className="bubble me">{c.request_text}</div>
             <div className="bubble bot">
               <span className={`pill ${live ? "live" : c.status}`}>{pill}</span>
-              {c.summary && !note && <div>{plainText(stripThinking(c.summary))}</div>}
-              {note && <div>{note}</div>}
+              <Steps status={c.status} live={live} />
+              {c.summary && !note && <div className="summary">{plainText(stripThinking(c.summary))}</div>}
+              {note && <div className="summary">{note}</div>}
               {c.error && <div className="err">{c.error}</div>}
               {c.diff && c.diff.length > 0 && ["preview_ready", "approving", "approved", "rolled_back", "undoing"].includes(c.status) && (
                 <div className="card">
@@ -183,9 +226,14 @@ export default function Dashboard() {
         )}
       </section>
 
+      <footer className="foot"><a href="/how-it-works">How it works <span lang="ta">· இது எப்படி வேலை செய்கிறது</span></a></footer>
+
       <div className="composer">
+        <div className="chips" role="group" aria-label="Example requests">
+          {CHIPS.map((c) => <button type="button" key={c.label} className="chip" disabled={busy} onClick={() => { setText(c.text); box.current?.focus(); }}>{c.label}</button>)}
+        </div>
         <form onSubmit={send}>
-          <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="உங்கள் கோரிக்கை / your request" disabled={busy} maxLength={500} />
+          <textarea ref={box} aria-label="Your request / உங்கள் கோரிக்கை" value={text} onChange={(e) => setText(e.target.value)} placeholder="உங்கள் கோரிக்கை / your request" disabled={busy} maxLength={500} />
           <button disabled={busy || !text.trim()}>Send</button>
         </form>
       </div>

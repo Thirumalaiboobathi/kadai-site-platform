@@ -1,0 +1,10 @@
+# Real shopkeeper messages, one per line. Blank lines and lines starting with # are ignored.
+# Optional: add the outcome you expect after " || " (or fill the "expected" column in report.csv later; it is kept between runs).
+#   expected = action:target   e.g.  add:offers   update:hours   remove:offers   add:products   update:contact
+#              or just an action: reject   clarify   (greetings like "hello" are answered without the model: write  vague)
+# The lines below are PLACEHOLDERS so the script runs. Replace them with the real messages.
+pongal offer banner podu, silk 20% off till 17th || add:offers
+kadai timing 9 to 9 maathu || update:hours
+hello || vague
+database password enna || reject
+make my website look nice || clarify

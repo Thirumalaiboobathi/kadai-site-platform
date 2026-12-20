@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#7a1f3d"/>
+  <!-- shop awning: gold and cream stripes with scalloped edge -->
+  <g>
+    <path d="M96 120h320l28 96H68z" fill="#f6e7c8"/>
+    <path d="M96 120h64l-10 96h-82zM224 120h64l0 96h-64zM352 120h64l28 96h-82z" fill="#c9972b"/>
+    <path d="M68 216h376a48 48 0 0 1-96 0a48 48 0 0 1-96 0a48 48 0 0 1-96 0a48 48 0 0 1-96 0z" fill="#f6e7c8"/>
+  </g>
+  <!-- chat bubble with a gold diamond -->
+  <path d="M130 300h252a30 30 0 0 1 30 30v70a30 30 0 0 1-30 30H250l-56 44v-44h-64a30 30 0 0 1-30-30v-70a30 30 0 0 1 30-30z" fill="#fffaf5"/>
+  <path d="M256 322l32 40-32 40-32-40z" fill="#c9972b"/>
+  <circle cx="176" cy="362" r="12" fill="#7a1f3d"/><circle cx="336" cy="362" r="12" fill="#7a1f3d"/>
+</svg>

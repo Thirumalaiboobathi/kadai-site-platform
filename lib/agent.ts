@@ -2,10 +2,12 @@ import { SignatureV4 } from "@smithy/signature-v4";
 import { HttpRequest } from "@smithy/protocol-http";
 import { Sha256 } from "@aws-crypto/sha256-js";
 import { fromNodeProviderChain } from "@aws-sdk/credential-providers";
+import type { Intent } from "./intentSummary";
 
 export type AgentResult = {
-  status: "ok" | "blocked" | "no_change" | "rejected" | "clarify";
-  answer: string;
+  status: "ok" | "blocked" | "no_change" | "rejected" | "clarify" | "busy";
+  answer: string;   // the model's own words: never stored or shown (owners see fixed templates only)
+  intent?: Intent;
   branch?: string | null;
   pr_number?: number | null;
   pr_url?: string | null;

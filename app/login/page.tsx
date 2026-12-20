@@ -23,13 +23,14 @@ export default function Login() {
   return (
     <main className="narrow">
       <h1>Kadai Site</h1>
-      <p className="muted">Sign in to change your shop website.</p>
+      <p className="muted">Sign in to change your shop website. <span lang="ta">உங்கள் கடை இணையதளத்தை மாற்ற உள்நுழையுங்கள்.</span></p>
       <form onSubmit={submit} className="stack">
         <label>Email<input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" /></label>
         <label>Password<input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" /></label>
         <button disabled={busy}>{busy ? "Signing in..." : "Sign in"}</button>
-        {msg && <p className="err">{msg}</p>}
+        {msg && <p className="err" role="alert">{msg}</p>}
       </form>
+      <p className="muted small"><a href="/how-it-works">How it works <span lang="ta">· இது எப்படி வேலை செய்கிறது</span></a></p>
     </main>
   );
 }
