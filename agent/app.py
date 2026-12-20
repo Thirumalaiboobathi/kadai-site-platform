@@ -32,7 +32,7 @@ Reply to the owner in the language they used. Do not show your reasoning."""
 def get_token():
     global _token
     if _token is None:
-        _token = boto3.client("secretsmanager", region_name=REGION).get_secret_value(SecretId=SECRET_ID)["SecretString"]
+        _token = boto3.client("secretsmanager", region_name=REGION).get_secret_value(SecretId=SECRET_ID)["SecretString"].strip()
     return _token
 
 
