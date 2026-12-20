@@ -15,6 +15,11 @@ const LABEL: Record<string, string> = {
   processing: "Working on it...", building: "Building your preview...", preview_ready: "Preview ready", approving: "Publishing...",
   approved: "Publishing to your website...", undoing: "Going back...", rolled_back: "Undone", rejected: "Nothing changed", failed: "Something went wrong",
 };
+// 15 Jan 2027, 3:54 pm
+const when = (iso: string) => {
+  const d = new Date(iso);
+  return `${d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" })}, ${d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" })}`;
+};
 const OPEN = ["processing", "building", "preview_ready", "approving"];
 
 // What the owner sees when the assistant did not make a change (agent blocked by policy, needs more detail, nothing to change).
@@ -179,7 +184,7 @@ export default function Dashboard() {
       <section className="history">
         <h2>What changed</h2>
         {history.length === 0 ? <p className="muted">Nothing yet.</p> : (
-          <ul>{history.map((h) => <li key={h.id}>{h.summary} <time>{new Date(h.created_at).toLocaleString("en-IN")}</time></li>)}</ul>
+          <ul>{history.map((h) => <li key={h.id}>{h.summary} <time>{when(h.created_at)}</time></li>)}</ul>
         )}
       </section>
 

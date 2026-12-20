@@ -8,7 +8,7 @@ test("added offer", () => {
   const c = buildCard([{ path: "content/offers.json", before, after }]);
   assert.equal(c.length, 1);
   assert.equal(c[0].kind, "added");
-  assert.match(c[0].en, /Offers: "Pongal offer" added \(Title: Pongal offer, Details: 20% off on silk, Discount: 20%, Valid until: 2027-01-17\)/);
+  assert.match(c[0].en, /Offers: "Pongal offer" added \(Title: Pongal offer, Details: 20% off on silk, Discount: 20%, Valid until: 17 Jan 2027\)/);
   assert.match(c[0].ta, /சலுகைகள்: "Pongal offer" சேர்க்கப்பட்டது/);
 });
 test("closing time in 12-hour words, both languages", () => {
@@ -30,3 +30,5 @@ test("css colours", () => {
   assert.equal(c[0].en, "Website colours: Main colour: #7a1f3d → #123456");
 });
 test("no change, no lines", () => assert.deepEqual(buildCard([{ path: "content/hours.json", before: '{"a":1}', after: '{"a":1}' }]), []));
+
+test("niceDate", async () => { const { niceDate } = await import("./diff.ts"); assert.equal(niceDate("2027-01-15"), "15 Jan 2027"); assert.equal(niceDate("soon"), "soon"); });

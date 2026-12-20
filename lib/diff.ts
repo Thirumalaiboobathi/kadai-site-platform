@@ -34,9 +34,16 @@ function to12h(v: string): string {
   const h = Number(m[1]);
   return `${((h + 11) % 12) + 1}:${m[2]} ${h >= 12 ? "pm" : "am"}`;
 }
+const MONTH = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** 2027-01-15 -> 15 Jan 2027 */
+export function niceDate(v: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v);
+  return m ? `${Number(m[3])} ${MONTH[Number(m[2]) - 1]} ${m[1]}` : v;
+}
 function show(key: string, v: unknown, lang: 0 | 1): string {
   if (v === null || v === undefined || v === "") return WORD.none[lang];
   if ((key === "opening" || key === "closing") && typeof v === "string") return to12h(v);
+  if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)) return niceDate(v);
   if (key === "discount_percent") return `${v}%`;
   if (key === "price_inr") return `₹${v}`;
   return typeof v === "object" ? JSON.stringify(v) : String(v);

@@ -38,8 +38,9 @@ export async function POST(req: Request) {
     const answer = plainText(stripThinking(r.answer));
     const tokens = { tokens_in: r.usage?.inputTokens ?? null, tokens_out: r.usage?.outputTokens ?? null };
     if (r.status === "ok" && r.pr_number) {
-      return finish({ status: "building", summary: answer, branch: r.branch, pr_number: r.pr_number, pr_url: r.pr_url, ...tokens },
-        "requested", `Change prepared: ${answer}`.slice(0, 500));
+      // The agent's own wording talks about "change requests" and PRs. The owner gets plain wording instead.
+      return finish({ status: "building", summary: "Your change is ready. I am building a preview so you can look at it before it goes live.", branch: r.branch, pr_number: r.pr_number, pr_url: r.pr_url, ...tokens },
+        "requested", "Your change is ready. A preview is being built.");
     }
     // rejected / clarify / blocked / no_change: nothing was changed
     return finish({ status: "rejected", error_code: r.status, summary: answer || "Nothing was changed.", ...tokens }, "rejected", `Nothing changed. ${answer}`.slice(0, 500));
