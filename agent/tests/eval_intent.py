@@ -1,4 +1,4 @@
-import sys, json, re, time
+import sys, json, re
 sys.stdout.reconfigure(encoding="utf-8")
 from intent import extract_intent, STATS
 

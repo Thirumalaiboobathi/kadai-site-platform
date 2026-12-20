@@ -1,0 +1,5 @@
+# CI lint for the Python code (agent/ and scripts/): syntax errors and pyflakes (unused or undefined names)
+exclude = ["agent/.build", "agent/__pycache__"]
+
+[lint]
+select = ["E9", "F"]
