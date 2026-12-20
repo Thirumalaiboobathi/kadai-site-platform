@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { backend } from "../../lib/backendClient";
 import { stripThinking } from "../../lib/thinking";
 import { plainText } from "../../lib/plain";
+import { NOTE } from "../../lib/notes";
 
 type Line = { kind: string; en: string; ta: string };
 type Change = {
@@ -22,13 +23,6 @@ const when = (iso: string) => {
 };
 const OPEN = ["processing", "building", "preview_ready", "approving"];
 
-// What the owner sees when the assistant did not make a change (agent blocked by policy, needs more detail, nothing to change).
-const NOTE: Record<string, string> = {
-  blocked: "I can only change your offers, products, opening hours, contact details and colours. I can't do that one. Try asking for one of those. / என்னால் சலுகைகள், பொருட்கள், கடை நேரம், தொடர்பு விவரங்கள், நிறங்கள் மட்டுமே மாற்ற முடியும்.",
-  rejected: "I can only change your offers, products, opening hours, contact details and colours. I can't do that one. Try asking for one of those. / என்னால் சலுகைகள், பொருட்கள், கடை நேரம், தொடர்பு விவரங்கள், நிறங்கள் மட்டுமே மாற்ற முடியும்.",
-  clarify: "I need a little more detail to do this. Please write your request again with more detail. / இன்னும் சிறிது விவரம் தேவை. மீண்டும் எழுதுங்கள்.",
-  no_change: "Your website already looks like that, so nothing was changed. / இது ஏற்கனவே அப்படியே உள்ளது.",
-};
 const RETRY = ["agent_failed", "preview_failed", "merge_conflict", "deploy_failed"];   // errors where sending the same request again is the next step
 
 export default function Dashboard() {

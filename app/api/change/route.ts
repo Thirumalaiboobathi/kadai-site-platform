@@ -1,6 +1,7 @@
 import { callAgent } from "../../../lib/agent";
 import { stripThinking } from "../../../lib/thinking";
 import { plainText } from "../../../lib/plain";
+import { NOTE } from "../../../lib/notes";
 import { json, sameOrigin, ownerAndShop, todayIST } from "../../../lib/http";
 
 export const maxDuration = 120;
@@ -43,7 +44,7 @@ export async function POST(req: Request) {
         "requested", "Your change is ready. A preview is being built.");
     }
     // rejected / clarify / blocked / no_change: nothing was changed
-    return finish({ status: "rejected", error_code: r.status, summary: answer || "Nothing was changed.", ...tokens }, "rejected", `Nothing changed. ${answer}`.slice(0, 500));
+    return finish({ status: "rejected", error_code: r.status, summary: answer || "Nothing was changed.", ...tokens }, "rejected", `Nothing changed. ${NOTE[r.status] ?? answer}`.slice(0, 500));
   } catch (e) {
     console.error("agent call failed", e);
     return finish({ status: "failed", error_code: "agent_failed", error: "The assistant could not finish this request. Nothing was changed. Please try again." }, "failed", "The assistant could not finish this request.");
