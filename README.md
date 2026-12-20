@@ -110,10 +110,10 @@ Measured with PageSpeed Insights, mobile, on 2026-12-20: median of 3 runs per pa
 
 | Page | Performance | Accessibility | Best practices | SEO |
 |---|---|---|---|---|
-| Selvi Silks (shop) | 99 (98 to 100) | 100 | 100 | 91 |
-| Dashboard sign-in page | 100 (99 to 100) | 100 | 100 | 91 |
+| Selvi Silks (shop) | 99 (98 to 100) | 100 | 100 | 100 |
+| Dashboard sign-in page | 100 (99 to 100) | 100 | 100 | 100 |
 
-Largest Contentful Paint is 0.9 s and Total Blocking Time is 0 to 20 ms on both. The SEO 91 comes from PageSpeed timing out while fetching `robots.txt` (both sites answer it with a plain 404); one run of each page scored 100. The raw runs are saved in the project notes.
+Largest Contentful Paint is 0.9 s and Total Blocking Time is 0 to 30 ms on both. Both sites now serve a `robots.txt` (allow all). Before that, SEO scored 91 in two of three runs because PageSpeed timed out fetching the missing file; after adding it, one more run per page scored 100. The raw runs are saved in the project notes.
 
 For the record, Lighthouse run on a developer laptop scored the shop around 70. The cause was rendering cost on that machine (blurred shadows, Tamil font fallback and the product pictures under a 4x CPU slowdown), not React. The shop CSS was changed to hard shadows, lazy card rendering and a system Tamil font stack.
 
