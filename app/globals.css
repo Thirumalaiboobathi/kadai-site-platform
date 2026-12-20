@@ -25,3 +25,13 @@ header.bar { display:flex; justify-content:space-between; align-items:center; ma
 .actions { display:flex; gap:8px; margin-top: 8px; flex-wrap: wrap; }
 .history { margin-top: 28px; } .history li { margin: 4px 0; } .history time { color: var(--muted); font-size:.8rem; }
 a { color: var(--brand); }
+
+.pill.live, .pill.approved.done { background:#d9f2e1; color:var(--ok); }
+.pill.approving, .pill.approved, .pill.undoing { background:#fff0c2; }
+.pill.rolled_back { background:#e6e6f2; }
+.card { background:#faf5f0; border:1px solid #eadfd8; border-radius:8px; padding:8px 10px; margin:8px 0; font-size:.9rem; }
+.card ul { margin:6px 0 0; padding-left: 0; list-style:none; } .card li { margin:6px 0; }
+.card .ta { color: var(--muted); font-size:.85rem; }
+.tag { display:inline-block; width:1.2em; text-align:center; font-weight:700; border-radius:4px; }
+.tag.added { color:var(--ok); } .tag.removed { color:var(--err); } .tag.changed { color:#8a6d00; }
+.warn { background:#fff4d6; border:1px solid #e7c86a; border-radius:8px; padding:8px 10px; margin-top:8px; }

@@ -24,3 +24,8 @@ export async function ownerAndShop() {
 export function todayIST(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());   // yyyy-mm-dd
 }
+
+/** Plain-language history row for the owner. */
+export async function history(db: any, shop: { id: string }, userId: string, crId: string, kind: string, summary: string) {
+  await db.from("change_history").insert({ shop_id: shop.id, change_request_id: crId, owner_id: userId, kind, summary: summary.slice(0, 500) });
+}

@@ -1,5 +1,6 @@
 import { callAgent } from "../../../lib/agent";
 import { stripThinking } from "../../../lib/thinking";
+import { plainText } from "../../../lib/plain";
 import { json, sameOrigin, ownerAndShop, todayIST } from "../../../lib/http";
 
 export const maxDuration = 120;
@@ -34,16 +35,16 @@ export async function POST(req: Request) {
 
   try {
     const r = await callAgent(text, todayIST());
-    const answer = stripThinking(r.answer);
+    const answer = plainText(stripThinking(r.answer));
     const tokens = { tokens_in: r.usage?.inputTokens ?? null, tokens_out: r.usage?.outputTokens ?? null };
     if (r.status === "ok" && r.pr_number) {
       return finish({ status: "building", summary: answer, branch: r.branch, pr_number: r.pr_number, pr_url: r.pr_url, ...tokens },
         "requested", `Change prepared: ${answer}`.slice(0, 500));
     }
     // rejected / clarify / blocked / no_change: nothing was changed
-    return finish({ status: "rejected", summary: answer || "Nothing was changed.", ...tokens }, "rejected", `Nothing changed. ${answer}`.slice(0, 500));
+    return finish({ status: "rejected", error_code: r.status, summary: answer || "Nothing was changed.", ...tokens }, "rejected", `Nothing changed. ${answer}`.slice(0, 500));
   } catch (e) {
     console.error("agent call failed", e);
-    return finish({ status: "failed", error: "The assistant could not finish. Please try again." }, "failed", "The assistant could not finish this request.");
+    return finish({ status: "failed", error_code: "agent_failed", error: "The assistant could not finish this request. Nothing was changed. Please try again." }, "failed", "The assistant could not finish this request.");
   }
 }
