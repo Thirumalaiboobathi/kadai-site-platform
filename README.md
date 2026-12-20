@@ -104,14 +104,18 @@ The second run is the judge account on production, saved with screenshots in the
 
 **Cost per change request:** about **$0.011** of Amazon Nova Pro (Bedrock) tokens. Amplify Hosting and backend run on the **Basic plan: $0**. Other small items: one Secrets Manager secret (~$0.40/month); Lambda and EventBridge Scheduler stay within their free tiers. A $10/month budget alert is set.
 
-## Lighthouse (mobile, production, median of 3 runs)
+## Speed (mobile, production)
+
+Measured with PageSpeed Insights, mobile, on 2026-12-20: median of 3 runs per page, run on Google's servers.
 
 | Page | Performance | Accessibility | Best practices | SEO |
 |---|---|---|---|---|
-| Selvi Silks (shop) | 70 (69 to 72) | 100 | 100 | 100 |
-| Dashboard sign-in page | 82 (77 to 97) | 100 | 100 | 100 |
+| Selvi Silks (shop) | 99 (98 to 100) | 100 | 100 | 91 |
+| Dashboard sign-in page | 100 (99 to 100) | 100 | 100 | 91 |
 
-Performance is the weak spot and it is honest to say so: Lighthouse's mobile preset slows the CPU 4x, and the score is dominated by Total Blocking Time, which is the cost of Next.js and React starting up (the shop ships no images and ~140 KB of JavaScript). Largest Contentful Paint is 1.0 to 1.6 s on both. Scores vary by several points between runs on the same page.
+Largest Contentful Paint is 0.9 s and Total Blocking Time is 0 to 20 ms on both. The SEO 91 comes from PageSpeed timing out while fetching `robots.txt` (both sites answer it with a plain 404); one run of each page scored 100. The raw runs are saved in the project notes.
+
+For the record, Lighthouse run on a developer laptop scored the shop around 70. The cause was rendering cost on that machine (blurred shadows, Tamil font fallback and the product pictures under a 4x CPU slowdown), not React. The shop CSS was changed to hard shadows, lazy card rendering and a system Tamil font stack.
 
 ## AWS services and why
 
