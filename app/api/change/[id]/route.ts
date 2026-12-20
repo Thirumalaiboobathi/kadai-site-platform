@@ -9,9 +9,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const { data: cr } = await db.from("change_requests").select("*").eq("id", id).eq("owner_id", user.id).maybeSingle();
   if (!cr) return json({ error: "Not found." }, 404);
 
-  if (cr.status === "building" && cr.branch) {
+  if (cr.status === "building" && cr.pr_number) {
     try {
-      const p = await findPreviewUrl(shop.amplify_app, cr.branch);
+      const p = await findPreviewUrl(shop.amplify_app, cr.pr_number);
       const touch = { updated_at: new Date().toISOString() };
       if (p.state === "ready") {
         const { data } = await db.from("change_requests").update({ status: "preview_ready", preview_url: p.url, ...touch }).eq("id", id).eq("owner_id", user.id).select().single();
