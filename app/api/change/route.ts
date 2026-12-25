@@ -91,6 +91,11 @@ export async function POST(req: Request) {
       return finish({ status: "building", summary: readySummary(r.intent), branch: r.branch, pr_number: r.pr_number, pr_url: r.pr_url, ...tokens },
         "requested", "Your change is ready. A preview is being built.");
     }
+    // The agent may have pushed a branch before deciding there was nothing to change: delete it and its preview URL so it cannot pile up.
+    if (r.branch && !r.pr_number) {
+      await deleteBranch(shop.github_repo, r.branch).catch((e) => console.error("stray branch delete failed", e));
+      await releasePreview(shop.amplify_app, { branch: r.branch });
+    }
     // rejected / clarify / blocked / no_change: nothing was changed
     // The model's own words (r.answer) are never stored or shown: only the fixed notes.
     const note = NOTE[r.status] ?? NOTE.rejected;
