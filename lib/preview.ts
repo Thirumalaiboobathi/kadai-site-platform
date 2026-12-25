@@ -37,4 +37,4 @@ const urlDeps = { listAliases, deleteAlias };
 /** A change ended (live, cancelled, expired, rejected, undone): free its preview URLs. Never throws. */
 export const releasePreview = (app: string, targets: Target | Target[]) => releaseChange(urlDeps, app, targets).catch((e) => { console.error("releasePreview failed", e); return [] as string[]; });
 /** Dashboard safety sweep: above 30 URLs, delete the oldest closed ones. Never throws. */
-export const sweepPreview = (app: string, repo: string) => sweepPreviewUrls({ ...urlDeps, repoState }, app, repo).catch((e) => { console.error("sweepPreview failed", e); return { total: -1, deleted: [] as string[] }; });
+export const sweepPreview = (app: string, repo: string, above?: number) => sweepPreviewUrls({ ...urlDeps, repoState }, app, repo, above).catch((e) => { console.error("sweepPreview failed", e); return { total: -1, deleted: [] as string[] }; });

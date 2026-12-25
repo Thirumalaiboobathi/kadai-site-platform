@@ -20,7 +20,10 @@ export async function GET() {
   const { db, shop } = ctx;
   const r = await expireStale({ db, deps: { closePr, deleteBranch, releasePreview }, shopId: shop.id }).catch((e) => { console.error("sweep failed", e); return { expired: 0 }; });
   // Safety sweep: Amplify serves at most 48 PR/branch URLs per environment. Above 30, delete the oldest ones whose PR is closed.
-  const urls = await sweepPreview(shop.amplify_app, shop.github_repo);
+  // Amplify creates an undo PR's URL a few seconds AFTER the undo finished, so for 30 minutes after an undo every closed URL is swept, not only above 30.
+  const since = new Date(Date.now() - 30 * 60_000).toISOString();
+  const recentUndo = ((await db.from("change_requests").select("id").eq("shop_id", shop.id).gte("rolled_back_at", since).limit(1)).data?.length ?? 0) > 0;
+  const urls = await sweepPreview(shop.amplify_app, shop.github_repo, recentUndo ? 0 : undefined);
   return json({ ...r, preview_urls: urls.total, preview_urls_deleted: urls.deleted.length });
 }
 
