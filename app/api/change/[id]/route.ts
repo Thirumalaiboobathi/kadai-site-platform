@@ -5,6 +5,7 @@ import { buildCard } from "../../../../lib/diff";
 import { json, ownerAndShop, history } from "../../../../lib/http";
 import { expireStale, OPEN_STATUSES } from "../../../../lib/expire";
 import { closePr, deleteBranch } from "../../../../lib/github";
+import { releasePreview } from "../../../../lib/preview";
 
 // Polled by the dashboard. Moves a change forward when the outside world has moved:
 //   building -> preview_ready (PR preview built) or failed;   approved -> live (production deployment of the merge finished).
@@ -16,7 +17,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const { data: cr } = await db.from("change_requests").select("*").eq("id", id).eq("owner_id", user.id).eq("shop_id", shop.id).maybeSingle();
   if (!cr) return json({ error: "Not found." }, 404);
   if (OPEN_STATUSES.includes(cr.status)) {   // the owner is looking at it: expire it now if it waited too long
-    const r = await expireStale({ db, deps: { closePr, deleteBranch }, shopId: shop.id }).catch(() => ({ expired: 0 }));
+    const r = await expireStale({ db, deps: { closePr, deleteBranch, releasePreview }, shopId: shop.id }).catch(() => ({ expired: 0 }));
     if (r.expired) return json({ change: (await db.from("change_requests").select("*").eq("id", id).single()).data });
   }
   const touch = () => ({ updated_at: new Date().toISOString() });
@@ -35,7 +36,11 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       }
       if (p.state === "failed") {
         const row = await upd({ status: "failed", error_code: "preview_failed", error: "The preview of your change could not be built. Nothing on your website was changed. Please try again." }, "building");
-        if (row) await history(db, shop, user.id, id, "failed", "The preview could not be built. Nothing was changed.");
+        if (row) {
+          await history(db, shop, user.id, id, "failed", "The preview could not be built. Nothing was changed.");
+          try { await closePr(shop.github_repo, cr.pr_number); if (cr.branch) await deleteBranch(shop.github_repo, cr.branch); } catch (e) { console.error("could not close failed PR", id, e); }
+          await releasePreview(shop.amplify_app, { pr: cr.pr_number, branch: cr.branch });
+        }
         return json({ change: row ?? cr });
       }
     } catch (e) { console.error("preview lookup failed", e); }

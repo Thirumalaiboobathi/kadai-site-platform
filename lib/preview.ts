@@ -1,4 +1,6 @@
-import { AmplifyGen3Client, ListDeploymentsForEnvironmentCommand, GetDeploymentCommand } from "@aws-sdk/client-amplifygen3";
+import { AmplifyGen3Client, ListDeploymentsForEnvironmentCommand, GetDeploymentCommand, ListAliasesCommand, DeleteAliasCommand } from "@aws-sdk/client-amplifygen3";
+import { releaseChange, sweepPreviewUrls, type Alias, type Target } from "./previewUrls";
+import { repoState } from "./github";
 
 /**
  * Finds the preview URL Amplify built for a change PR of the shop's site: the PULL_REQUEST alias `pr-<n>` of a SUCCEEDED deployment.
@@ -17,3 +19,22 @@ export async function findPreviewUrl(amplifyApp: string, prNumber: number): Prom
   }
   return { state: "building" };   // no matching deployment yet, or still building
 }
+
+// ---- preview URL housekeeping (see previewUrls.ts): the shop's preview environment serves at most 48 PR + branch URLs ----
+const amplify = () => new AmplifyGen3Client({ region: process.env.AGENT_REGION ?? "ap-south-1" });
+async function listAliases(app: string): Promise<Alias[]> {
+  const c = amplify(); const out: Alias[] = []; let next: string | undefined;
+  do {
+    const r = await c.send(new ListAliasesCommand({ AppName: app, EnvironmentName: "preview", NextToken: next, MaxResults: 100 }));
+    for (const a of r.Aliases ?? []) out.push({ name: a.AliasName!, type: a.Type!, createdAt: a.CreatedAt });
+    next = r.NextToken;
+  } while (next);
+  return out;
+}
+const deleteAlias = (app: string, name: string) => amplify().send(new DeleteAliasCommand({ AppName: app, EnvironmentName: "preview", AliasName: name }));
+const urlDeps = { listAliases, deleteAlias };
+
+/** A change ended (live, cancelled, expired, rejected, undone): free its preview URLs. Never throws. */
+export const releasePreview = (app: string, targets: Target | Target[]) => releaseChange(urlDeps, app, targets).catch((e) => { console.error("releasePreview failed", e); return [] as string[]; });
+/** Dashboard safety sweep: above 30 URLs, delete the oldest closed ones. Never throws. */
+export const sweepPreview = (app: string, repo: string) => sweepPreviewUrls({ ...urlDeps, repoState }, app, repo).catch((e) => { console.error("sweepPreview failed", e); return { total: -1, deleted: [] as string[] }; });

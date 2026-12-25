@@ -115,3 +115,32 @@ test("preview environment blocks publishing", () => {
   assert.equal(publishingDisabled({ AMPLIFY_ENVIRONMENT_NAME: "production" }), false);
   assert.equal(PREVIEW_MODE_MESSAGE, "Preview mode: publishing is disabled");
 });
+
+// ---- preview URLs are freed when a change ends ----
+test("approve frees the change's preview URL and branch URL", async () => {
+  const db = fakeDb({ change_requests: [{ id: "c1", ...base, status: "preview_ready" }], change_history: [] });
+  const released: any[] = []; const d = { ...okDeps(), releasePreview: async (app: string, t: any) => { released.push([app, t]); } };
+  await runApprove({ db, deps: d, user, shop, id: "c1" });
+  assert.deepEqual(released, [["shop-app", { pr: 7, branch: "kadai/x" }]]);
+});
+test("approve still succeeds when freeing the URLs fails", async () => {
+  const db = fakeDb({ change_requests: [{ id: "c1", ...base, status: "preview_ready" }], change_history: [] });
+  const d = { ...okDeps(), releasePreview: async () => { throw new Error("amplify down"); } };
+  const r = await runApprove({ db, deps: d, user, shop, id: "c1" }); assert.equal(r.status, 200); assert.equal(db.tables.change_requests[0].status, "approved");
+});
+test("a failed merge keeps the preview URL (the change is still open)", async () => {
+  const db = fakeDb({ change_requests: [{ id: "c1", ...base, status: "preview_ready" }], change_history: [] });
+  const released: any[] = []; const d = { ...okDeps(), mergePr: async () => { throw new Error("boom"); }, releasePreview: async (_a: string, t: any) => { released.push(t); } };
+  await runApprove({ db, deps: d, user, shop, id: "c1" }); assert.deepEqual(released, []);
+});
+test("undo frees the change's URLs and the undo PR's URLs once it is saved", async () => {
+  const db = fakeDb({ change_requests: [{ id: "c1", ...base, status: "approved", live_at: "2026-12-25T10:00:00Z", merged_at: "2026-12-25T09:59:00Z", merge_sha: "M1", prev_deployment_id: "dep-old" }], change_history: [] });
+  const released: any[] = []; const d = { ...okDeps(), revertOnMain: async () => ({ sha: "R1", pr: 9 }), releasePreview: async (_a: string, t: any) => { released.push(t); } };
+  const r = await runUndo({ db, deps: d, user, shop, id: "c1" });
+  assert.equal(r.status, 200); assert.deepEqual(released, [[{ pr: 7, branch: "kadai/x" }, { pr: 9, branch: "kadai/undo-7" }]]);
+});
+test("undo whose step 2 fails does not free URLs yet", async () => {
+  const db = fakeDb({ change_requests: [{ id: "c1", ...base, status: "approved", live_at: "2026-12-25T10:00:00Z", merged_at: "2026-12-25T09:59:00Z", merge_sha: "M1", prev_deployment_id: "dep-old" }], change_history: [] });
+  const released: any[] = []; const d = { ...okDeps(), revertOnMain: async () => { throw new Error("github"); }, releasePreview: async (_a: string, t: any) => { released.push(t); } };
+  await runUndo({ db, deps: d, user, shop, id: "c1" }); assert.deepEqual(released, []);
+});

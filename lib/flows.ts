@@ -6,7 +6,9 @@ export type Deps = {
   deleteBranch(repo: string, branch: string): Promise<unknown>;
   activeDeploymentId(app: string): Promise<string | null>;
   rollbackTo(app: string, deploymentId: string): Promise<{ changed: boolean }>;
-  revertOnMain(repo: string, mergeSha: string, pr: number, title: string): Promise<{ sha: string }>;
+  revertOnMain(repo: string, mergeSha: string, pr: number, title: string): Promise<{ sha: string; pr?: number }>;
+  /** Frees the preview URLs (PR + branch) of a change that has ended. Best effort: a failure never fails the change. */
+  releasePreview?(app: string, targets: { pr?: number | null; branch?: string | null } | { pr?: number | null; branch?: string | null }[]): Promise<unknown>;
 };
 type Ctx = { db: any; deps: Deps; user: { id: string }; shop: { id: string; github_repo: string; amplify_app: string }; id: string };
 export type Result = { status: number; body: Record<string, unknown> };
@@ -18,6 +20,10 @@ export function publishingDisabled(env: Record<string, string | undefined>): boo
 }
 
 const now = () => new Date().toISOString();
+/** A change has ended: delete its preview URLs so they do not pile up against Amplify's 48-URL limit. Never throws. */
+async function release(deps: Deps, app: string, targets: Parameters<NonNullable<Deps["releasePreview"]>>[1]) {
+  try { await deps.releasePreview?.(app, targets); } catch (e) { console.error("RELEASE preview URLs failed", e); }
+}
 async function history(db: any, shop: Ctx["shop"], userId: string, crId: string, kind: string, summary: string) {
   await db.from("change_history").insert({ shop_id: shop.id, change_request_id: crId, owner_id: userId, kind, summary: summary.slice(0, 500) });
 }
@@ -51,6 +57,7 @@ export async function runApprove({ db, deps, user, shop, id }: Ctx): Promise<Res
     }).eq("id", id).eq("owner_id", user.id).select().single();
     await history(db, shop, user.id, id, "approved", "You approved the change. It is being published to your website.");
     if (cr.branch) await deps.deleteBranch(shop.github_repo, cr.branch);
+    await release(deps, shop.amplify_app, { pr: cr.pr_number, branch: cr.branch });   // approved: the preview is no longer needed
     return { status: 200, body: { change: data } };
   } catch (e: any) {
     console.error("APPROVE merge failed", id, e);
@@ -68,7 +75,8 @@ export async function runUndo({ db, deps, user, shop, id }: Ctx): Promise<Result
 
   const step2 = async (): Promise<Result> => {
     try {
-      await deps.revertOnMain(shop.github_repo, cr.merge_sha, cr.pr_number, title);
+      const rv = await deps.revertOnMain(shop.github_repo, cr.merge_sha, cr.pr_number, title);
+      await release(deps, shop.amplify_app, [{ pr: cr.pr_number, branch: cr.branch }, { pr: rv?.pr, branch: `kadai/undo-${cr.pr_number}` }]);   // undone: the change's and the undo PR's URLs
       const { data } = await db.from("change_requests").update({ undo_warning: null, error_code: null, error: null, updated_at: now() }).eq("id", id).eq("owner_id", user.id).select().single();
       await history(db, shop, user.id, id, "undone", "The undo is complete and saved in your website's files.");
       return { status: 200, body: { change: data } };

@@ -1,5 +1,6 @@
 import { json, sameOrigin, ownerAndShop, history } from "../../../../../lib/http";
 import { closePr, deleteBranch } from "../../../../../lib/github";
+import { releasePreview } from "../../../../../lib/preview";
 
 // Cancel a change that is waiting for approval: closes its PR, nothing reaches the website.
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -16,6 +17,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     .eq("id", id).eq("owner_id", user.id).eq("status", "preview_ready").select();
   if (upd.data?.length && cr.pr_number) {
     try { await closePr(shop.github_repo, cr.pr_number); if (cr.branch) await deleteBranch(shop.github_repo, cr.branch); } catch (e) { console.error("DISCARD could not close PR", id, e); }
+    await releasePreview(shop.amplify_app, { pr: cr.pr_number, branch: cr.branch });   // cancelled: free its preview URLs
     await history(db, shop, user.id, id, "rejected", "You cancelled the change. Nothing was changed.");
   }
   const { data } = await db.from("change_requests").select("*").eq("id", id).single();

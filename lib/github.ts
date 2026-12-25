@@ -25,6 +25,13 @@ const enc = (p: string) => p.split("/").map(encodeURIComponent).join("/");
 
 export const getPr = (repo: string, n: number) => gh(`/repos/${repo}/pulls/${n}`);
 export const closePr = (repo: string, n: number) => gh(`/repos/${repo}/pulls/${n}`, { method: "PATCH", body: JSON.stringify({ state: "closed" }) });
+/** Open PR numbers and existing branches of the repo (for the preview URL sweep). Refuses to answer from a truncated page. */
+export async function repoState(repo: string): Promise<{ openPrs: Set<number>; branches: Set<string> }> {
+  const prs: any[] = await gh(`/repos/${repo}/pulls?state=open&per_page=100`);
+  const refs: any[] = await gh(`/repos/${repo}/git/matching-refs/heads?per_page=100`);
+  if (prs.length >= 100 || refs.length >= 100) throw new GhError(500, "too many open PRs or branches to read safely");
+  return { openPrs: new Set(prs.map((p) => p.number as number)), branches: new Set(refs.map((r) => String(r.ref).replace(/^refs\/heads\//, ""))) };
+}
 export const deleteBranch = (repo: string, branch: string) => gh(`/repos/${repo}/git/refs/heads/${enc(branch)}`, { method: "DELETE" }).catch(() => null);
 
 /** Squash-merges the PR. Returns the merge commit on main. Safe to repeat: an already merged PR returns its commit. */
@@ -58,12 +65,12 @@ export async function prFileVersions(repo: string, n: number) {
  * commit on a branch that is merged through a PR, exactly like the change itself.
  * Restores every file the change touched to what it was before. Safe to repeat.
  */
-export async function revertOnMain(repo: string, mergeSha: string, prNumber: number, title: string): Promise<{ sha: string }> {
+export async function revertOnMain(repo: string, mergeSha: string, prNumber: number, title: string): Promise<{ sha: string; pr?: number }> {
   const branch = `kadai/undo-${prNumber}`;
   const open: any[] = await gh(`/repos/${repo}/pulls?state=all&head=${encodeURIComponent(repo.split("/")[0] + ":" + branch)}&per_page=5`);
   let pr = open.find((p) => p.state === "open");
   const done = open.find((p) => p.merged_at);
-  if (done) return { sha: done.merge_commit_sha };
+  if (done) return { sha: done.merge_commit_sha, pr: done.number };
 
   if (!pr) {
     const merged = await gh(`/repos/${repo}/commits/${mergeSha}`);
@@ -91,7 +98,7 @@ export async function revertOnMain(repo: string, mergeSha: string, prNumber: num
   }
   const r = await gh(`/repos/${repo}/pulls/${pr.number}/merge`, { method: "PUT", body: JSON.stringify({ merge_method: "squash", commit_title: `Undo: ${title}`.slice(0, 100) }) });
   await deleteBranch(repo, branch);
-  return { sha: r.sha };
+  return { sha: r.sha, pr: pr.number };
 }
 
 /** Marks a PR (e.g. one opened from the preview environment) with a label. Creates the label on first use. */

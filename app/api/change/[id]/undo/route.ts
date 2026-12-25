@@ -1,5 +1,6 @@
 import { json, sameOrigin, ownerAndShop } from "../../../../../lib/http";
 import { mergePr, deleteBranch, revertOnMain } from "../../../../../lib/github";
+import { releasePreview } from "../../../../../lib/preview";
 import { activeDeploymentId, rollbackTo } from "../../../../../lib/production";
 import { runUndo, publishingDisabled, PREVIEW_MODE_MESSAGE } from "../../../../../lib/flows";
 
@@ -15,6 +16,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if ("error" in ctx) return ctx.error;
   if (publishingDisabled(process.env)) return json({ error: PREVIEW_MODE_MESSAGE }, 403);
   const { id } = await params;
-  const r = await runUndo({ db: ctx.db, user: ctx.user, shop: ctx.shop, id, deps: { mergePr, deleteBranch, activeDeploymentId, rollbackTo, revertOnMain } });
+  const r = await runUndo({ db: ctx.db, user: ctx.user, shop: ctx.shop, id, deps: { mergePr, deleteBranch, activeDeploymentId, rollbackTo, revertOnMain, releasePreview } });
   return json(r.body, r.status);
 }

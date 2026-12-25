@@ -8,6 +8,8 @@ export const OPEN_STATUSES = ["processing", "building", "preview_ready"];
 export type ExpireDeps = {
   closePr(repo: string, pr: number): Promise<unknown>;
   deleteBranch(repo: string, branch: string): Promise<unknown>;
+  /** Frees the change's preview URLs (PR + branch). Best effort. */
+  releasePreview?(app: string, target: { pr?: number | null; branch?: string | null }): Promise<unknown>;
 };
 
 /** Expires every open change older than 15 minutes (optionally only one shop's). Safe to run often and in parallel. */
@@ -17,8 +19,9 @@ export async function expireStale({ db, deps, now = new Date(), shopId }: { db: 
   if (shopId) q = q.eq("shop_id", shopId);
   const { data: rows } = await q;
   if (!rows?.length) return { expired: 0 };
-  const { data: shops } = await db.from("shops").select("id,github_repo");
+  const { data: shops } = await db.from("shops").select("id,github_repo,amplify_app");
   const repo = new Map<string, string>((shops ?? []).map((s: any) => [s.id, s.github_repo]));
+  const app = new Map<string, string>((shops ?? []).map((s: any) => [s.id, s.amplify_app]));
 
   let expired = 0;
   for (const cr of rows) {
@@ -33,6 +36,8 @@ export async function expireStale({ db, deps, now = new Date(), shopId }: { db: 
       try { await deps.closePr(r, cr.pr_number); if (cr.branch) await deps.deleteBranch(r, cr.branch); }
       catch (e) { console.error("EXPIRE could not close PR", cr.id, e); }
     }
+    const a = app.get(cr.shop_id);
+    if (a && deps.releasePreview) await deps.releasePreview(a, { pr: cr.pr_number, branch: cr.branch }).catch((e) => console.error("EXPIRE could not free preview URLs", cr.id, e));
     await db.from("change_history").insert({ shop_id: cr.shop_id, change_request_id: cr.id, owner_id: cr.owner_id, kind: "expired", summary: "Nothing changed — expired. This change waited more than 15 minutes and was cancelled." });
   }
   return { expired };

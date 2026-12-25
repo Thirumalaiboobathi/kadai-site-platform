@@ -9,6 +9,7 @@ import { clientIp, ipHash } from "../../../lib/clientIp";
 import { publishingDisabled } from "../../../lib/flows";
 import { runReset, LAZY_QUIET_MIN } from "../../../lib/reset";
 import { closePr, deleteBranch, labelPr, resetToSeed } from "../../../lib/github";
+import { releasePreview, sweepPreview } from "../../../lib/preview";
 
 export const maxDuration = 120;
 
@@ -17,8 +18,10 @@ export async function GET() {
   const ctx = await ownerAndShop();
   if ("error" in ctx) return ctx.error;
   const { db, shop } = ctx;
-  const r = await expireStale({ db, deps: { closePr, deleteBranch }, shopId: shop.id }).catch((e) => { console.error("sweep failed", e); return { expired: 0 }; });
-  return json(r);
+  const r = await expireStale({ db, deps: { closePr, deleteBranch, releasePreview }, shopId: shop.id }).catch((e) => { console.error("sweep failed", e); return { expired: 0 }; });
+  // Safety sweep: Amplify serves at most 48 PR/branch URLs per environment. Above 30, delete the oldest ones whose PR is closed.
+  const urls = await sweepPreview(shop.amplify_app, shop.github_repo);
+  return json({ ...r, preview_urls: urls.total, preview_urls_deleted: urls.deleted.length });
 }
 
 export async function POST(req: Request) {
@@ -32,7 +35,7 @@ export async function POST(req: Request) {
   if (text.length < 2 || text.length > 500) return json({ error: "Please write your request in 2 to 500 characters." }, 400);
 
   // Old waiting changes are cancelled first, so an expired one never blocks a new request.
-  await expireStale({ db, deps: { closePr, deleteBranch }, shopId: shop.id }).catch((e) => console.error("lazy expire failed", e));
+  await expireStale({ db, deps: { closePr, deleteBranch, releasePreview }, shopId: shop.id }).catch((e) => console.error("lazy expire failed", e));
   // Demo shop only: the first request after 2+ quiet hours puts the shop back to its seed content first (production only; preview never touches the real shop).
   if (shop.is_demo && !publishingDisabled(process.env)) {
     await runReset({ db, deps: { resetToSeed }, shopId: shop.id, quietMin: LAZY_QUIET_MIN, onceHours: 0 }).catch((e) => console.error("lazy reset failed", e));

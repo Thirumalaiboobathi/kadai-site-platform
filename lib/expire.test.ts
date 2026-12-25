@@ -43,3 +43,10 @@ test("shopId limits the sweep to that shop", async () => {
   assert.equal(r.expired, 1); assert.equal(db.tables.change_requests[0].status, "preview_ready"); assert.equal(db.tables.change_requests[1].status, "rejected");
 });
 test("the expired message is English + Tamil", () => { assert.match(EXPIRED_NOTE, /Nothing changed — expired/); assert.match(EXPIRED_NOTE, /[\u0B80-\u0BFF]/); });
+
+test("an expired change frees its preview URLs, even when closing the PR failed", async () => {
+  const db = fakeDb({ shops: [{ id: "s1", github_repo: "o/shop", amplify_app: "shop-app" }], change_requests: [cr("a", "preview_ready", 20)], change_history: [] });
+  const freed: any[] = []; const d = { closePr: async () => { throw new Error("github down"); }, deleteBranch: async () => {}, releasePreview: async (app: string, t: any) => { freed.push([app, t]); } };
+  await expireStale({ db, deps: d, now: NOW });
+  assert.deepEqual(freed, [["shop-app", { pr: 7, branch: "kadai/a" }]]);
+});
