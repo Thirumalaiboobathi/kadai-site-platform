@@ -79,3 +79,10 @@ footer.foot { margin: 28px 0 0; text-align: center; font-size: .9rem; }
 .steps .lbl { justify-items: center; overflow-wrap: anywhere; font-size: .74rem; }
 .steps small { font-size: .66rem; }
 .bubble { overflow-wrap: anywhere; }
+
+/* --- Public demo --- */
+.demo-cta { margin: 18px 0 6px; }
+.demo-btn { width: 100%; min-height: 48px; font-weight: 700; }
+.demo-cta p { margin: 8px 0 0; text-align: center; }
+.or { margin: 18px 0 8px; text-align: center; }
+.demo-banner { margin: 0 0 12px; padding: 8px 12px; background: #fff3d6; color: #5a4300; border: 1px solid #ecd48a; border-radius: 10px; font-size: .9rem; }

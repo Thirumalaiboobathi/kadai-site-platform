@@ -49,7 +49,7 @@ export default function HowItWorks() {
       <ul>
         <li>This is a demo of one shop. Sign-up and billing are not built; accounts are invited.</li>
         <li>The demo shop is shared. It goes back to its starting content when the first request arrives after a quiet spell of 2 hours or more.</li>
-        <li>Each shop can send up to 40 requests a day.</li>
+        <li>Each person can send up to 40 requests a day (the shared demo login: 20 a day, and 5 an hour from one network).</li>
       </ul>
       <p className="muted small">Source: github.com/Thirumalaiboobathi/kadai-site-platform and kadai-site-demo-shop.</p>
     </main>

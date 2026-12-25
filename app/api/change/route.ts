@@ -4,7 +4,8 @@ import { readySummary } from "../../../lib/intentSummary";
 import { isVague } from "../../../lib/vague";
 import { json, sameOrigin, ownerAndShop, todayIST } from "../../../lib/http";
 import { expireStale } from "../../../lib/expire";
-import { overDailyCap, capFor, limitMessage } from "../../../lib/limits";
+import { overDailyCap, overIpCap, capFor, isDemoUser, limitMessage, ipLimitMessage } from "../../../lib/limits";
+import { clientIp, ipHash } from "../../../lib/clientIp";
 import { publishingDisabled } from "../../../lib/flows";
 import { runReset, LAZY_QUIET_MIN } from "../../../lib/reset";
 import { closePr, deleteBranch, labelPr, resetToSeed } from "../../../lib/github";
@@ -36,12 +37,19 @@ export async function POST(req: Request) {
   if (shop.is_demo && !publishingDisabled(process.env)) {
     await runReset({ db, deps: { resetToSeed }, shopId: shop.id, quietMin: LAZY_QUIET_MIN, onceHours: 0 }).catch((e) => console.error("lazy reset failed", e));
   }
-  const cap = capFor(process.env);
-  if (await overDailyCap(db, shop.id, new Date(), cap)) return json({ error: limitMessage(cap), error_code: "daily_cap" }, 429);
+  // Caps are per user, not per shop: demo@example.com 20 a day, everyone else 40. The shared demo login also gets 5 an hour per network address.
+  const email = (user as { email?: string }).email;
+  const cap = capFor(email);
+  if (await overDailyCap(db, user.id, new Date(), cap)) return json({ error: limitMessage(cap), error_code: "daily_cap" }, 429);
+  let ip: string | null = null;   // keyed hash, stored on the demo account's rows only
+  if (isDemoUser(email)) {
+    ip = await ipHash(clientIp(req.headers), process.env.DEMO_PASSWORD ?? "kadai");
+    if (await overIpCap(db, user.id, ip)) return json({ error: ipLimitMessage(), error_code: "ip_cap" }, 429);
+  }
 
   // Greetings and "help" cannot be a change: answer with examples (English + Tamil) and never call the model.
   if (isVague(text)) {
-    const v = await db.from("change_requests").insert({ shop_id: shop.id, owner_id: user.id, request_text: text, status: "rejected", error_code: "clarify", summary: NOTE.clarify }).select().single();
+    const v = await db.from("change_requests").insert({ shop_id: shop.id, owner_id: user.id, request_text: text, status: "rejected", error_code: "clarify", summary: NOTE.clarify, client_ip_hash: ip }).select().single();
     if (v.error) return json({ error: "Could not save your request." }, 500);
     await db.from("change_history").insert([
       { shop_id: shop.id, change_request_id: v.data.id, owner_id: user.id, kind: "requested", summary: `You asked: ${text}` },
@@ -52,7 +60,7 @@ export async function POST(req: Request) {
 
   // One open change request per shop: enforced by a partial unique index.
   const ins = await db.from("change_requests")
-    .insert({ shop_id: shop.id, owner_id: user.id, request_text: text, status: "processing" }).select().single();
+    .insert({ shop_id: shop.id, owner_id: user.id, request_text: text, status: "processing", client_ip_hash: ip }).select().single();
   if (ins.error) {
     const conflict = ins.error.code === "WRITE_CONFLICT" || ins.error.code === "23505";
     return json({ error: conflict

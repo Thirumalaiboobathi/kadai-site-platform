@@ -27,12 +27,13 @@ She gets a preview link and a short card in English **and** Tamil saying exactly
 | The shop it edits (Selvi Silks) | https://kadai-site-demo-shop.amplify.app |
 | How it works (for judges, no login needed) | https://kadai-site-platform.amplify.app/how-it-works |
 
-**Judge login:** the credentials are in the submission. The judge account works on Selvi's demo shop. Please try, for example: `Margazhi special offer podu, cotton sarees 25% off till 15th January`, then **Approve**, then **Undo**.
+**Click *Try the live demo* on the login page, no account needed.** It signs you in to Selvi's shared demo shop. Please try, for example: `Margazhi special offer podu, cotton sarees 25% off till 15th January`, then **Approve**, then **Undo**.
 
 Things you should know when you try it:
 - The demo shop is **shared and reset lazily**: the first request after 2 or more quiet hours puts it back to its starting content before doing anything else (only when it differs, and never while a change is open).
 - A change that nobody approves or cancels **expires after 15 minutes**.
-- Each shop can send **40 requests per day**.
+- Limits are per person: the shared demo login can send **20 requests a day** and **5 an hour from one network**; invited accounts can send 40 a day. Over a limit you get a short message in English and Tamil.
+- The demo login is signed in on the server. Its password is an Amplify secret (`DEMO_PASSWORD`), never in the browser or this repository. Only a keyed hash of the network address is stored, on the demo account's rows only.
 - On a phone, **Add to Home screen** installs the dashboard like an app (it is a PWA: manifest, icons and a small service worker that caches nothing, so data is never stale).
 - Greetings like "hello" or "help" are answered with examples in English and Tamil and **never call the model**.
 

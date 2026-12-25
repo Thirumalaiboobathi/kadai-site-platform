@@ -5,6 +5,7 @@ import { stripThinking } from "../../lib/thinking";
 import { plainText } from "../../lib/plain";
 import { NOTE } from "../../lib/notes";
 import { stepOf } from "../../lib/steps";
+import { isDemoUser } from "../../lib/limits";
 
 type Line = { kind: string; en: string; ta: string };
 type Change = {
@@ -64,6 +65,7 @@ export default function Dashboard() {
   const [note, setNote] = useState("");
   const [acting, setActing] = useState<string | null>(null);
   const [liveUrl, setLiveUrl] = useState("");
+  const [demo, setDemo] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
 
@@ -81,6 +83,7 @@ export default function Dashboard() {
     (async () => {
       const { data } = await backend().auth.getSession();
       if (!data.session) { window.location.href = "/login"; return; }
+      setDemo(isDemoUser((data.session.user as { email?: string } | undefined)?.email));
       const s = await backend().from("shops").select("name,production_url").maybeSingle();
       setShop(s.data as { name: string } | null);
       setLiveUrl((s.data as { production_url?: string } | null)?.production_url ?? "");
@@ -149,6 +152,10 @@ export default function Dashboard() {
         <div><h1>{shop?.name ?? "Your shop"}</h1><span className="muted">Tell me what to change on your website. தமிழ் / Tanglish / English</span></div>
         <button className="secondary" onClick={signOut}>Sign out</button>
       </header>
+
+      {demo && (
+        <p className="demo-banner" role="status">Shared demo shop. It resets after 2 quiet hours. <span lang="ta">· பகிரப்பட்ட டெமோ கடை. 2 மணி நேரம் யாரும் பயன்படுத்தாவிட்டால் மீட்டமைக்கப்படும்.</span></p>
+      )}
 
       <div className="chat">
         {changes.length === 0 && (
