@@ -25,7 +25,7 @@ const amplify = () => new AmplifyGen3Client({ region: process.env.AGENT_REGION ?
 async function listAliases(app: string): Promise<Alias[]> {
   const c = amplify(); const out: Alias[] = []; let next: string | undefined;
   do {
-    const r = await c.send(new ListAliasesCommand({ AppName: app, EnvironmentName: "preview", NextToken: next, MaxResults: 100 }));
+    const r = await c.send(new ListAliasesCommand({ AppName: app, EnvironmentName: "preview", NextToken: next, MaxResults: 50 }));
     for (const a of r.Aliases ?? []) out.push({ name: a.AliasName!, type: a.Type!, createdAt: a.CreatedAt });
     next = r.NextToken;
   } while (next);
